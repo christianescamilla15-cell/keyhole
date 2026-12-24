@@ -143,5 +143,6 @@ $('#language').addEventListener('click', () => {
   if (!open) void door();
 });
 $('#leave').addEventListener('click', () => void leave());
-await door();
+// First what doesn't have to wait: the browser can take a while to say whose key it keeps.
 speak();
+await door();

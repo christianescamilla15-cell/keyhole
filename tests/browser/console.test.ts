@@ -59,6 +59,7 @@ test('one proposes, the other sees the price and approves, and either one stops 
   const home = `http://127.0.0.1:${port}/`;
 
   const { page: iris, clean: irisClean } = await open(`${home}console/`);
+  await iris.waitForSelector('#door form');
   await irisClean();
   await iris.$eval('#language', (button) => button.textContent === 'English' && (button as HTMLElement).click());
   await enter(iris, 'op:iris', true);
