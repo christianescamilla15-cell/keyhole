@@ -1,6 +1,6 @@
 /** Where the gateway keeps its own secrets when they live on disk: one folder, readable only by it. */
 import { constants } from 'node:fs';
-import { access, mkdir, open, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { access, mkdir, open, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type Bytes, fromBase64Url, random, toBase64Url } from '../core/bytes.ts';
 import { generate, importPrivate, type KeyPair } from '../core/hpke.ts';
@@ -20,8 +20,14 @@ export async function writeSecret(path: string, value: Bytes | string): Promise<
 
 async function readSecret(path: string): Promise<Bytes> {
   // Its own group may read it, because that is how Kubernetes hands secrets out. Nobody else, and nobody else may write.
-  if ((await stat(path)).mode & 0o037) throw new Error(`${path} can be read or changed by others: chmod 600 it before starting`);
-  return fromBase64Url((await readFile(path, 'utf8')).trim());
+  // What is checked and what is read are the same open file, so it can't be swapped in between.
+  const file = await open(path, 'r');
+  try {
+    if ((await file.stat()).mode & 0o037) throw new Error(`${path} can be read or changed by others: chmod 600 it before starting`);
+    return fromBase64Url((await file.readFile('utf8')).trim());
+  } finally {
+    await file.close();
+  }
 }
 
 /** One file per period. Destroying a period is overwriting its file and removing it. */

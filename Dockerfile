@@ -5,6 +5,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
+# The base image is pinned, so whatever its distribution fixed since then comes in here.
+RUN apk upgrade --no-cache
 # Nothing in here installs anything, so nothing that could stays. /keys belongs to whoever runs it: a new volume takes that.
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn* && mkdir /keys && chown node:node /keys && chmod 700 /keys
 WORKDIR /app
