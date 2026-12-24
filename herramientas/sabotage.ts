@@ -2,7 +2,7 @@
  * Removes each defence, one at a time, in a copy of the code, and runs the tests that should notice. A defence whose
  * absence no test notices is only a claim. Usage: node herramientas/sabotage.ts [part/parts] [words]
  */
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,6 +59,27 @@ const ALL: readonly Sabotage[] = [
   ['two apps share the same name for someone', VAULT, "this.#mac('alias', app, person.id)", "this.#mac('alias', person.id)", 'period'],
 ];
 
+/** Runs the tests until one of them says no, and says which. Anything else is told apart: all of them passed, or there was no telling. */
+function firstComplaint(cwd: string, suite: string): Promise<{ readonly noticed?: string; readonly why?: string }> {
+  return new Promise((resolve) => {
+    const tests = spawn(process.execPath, ['--test', '--test-reporter=spec', `tests/${suite}.test.ts`], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+    let said = '';
+    const slow = setTimeout(() => done({ why: 'five minutes were not enough to tell' }), 5 * 60_000);
+    const done = (verdict: { noticed?: string; why?: string }): void => {
+      clearTimeout(slow);
+      tests.kill();
+      resolve(verdict);
+    };
+    tests.stdout.setEncoding('utf8').on('data', (text: string) => {
+      said += text;
+      // A test that didn't even start notices nothing: it has to be one of them saying no while others pass.
+      const noticed = /^✖ (?!failing)(.+?) \(/m.exec(said)?.[1];
+      if (noticed && /^✔ /m.test(said)) done({ noticed });
+    });
+    tests.once('close', (status) => done({ why: status === 0 ? 'every test passed' : 'the tests didn’t get to run' }));
+  });
+}
+
 const root = new URL('..', import.meta.url).pathname;
 const [part = 1, parts = 1] = (process.argv[2] ?? '1/1').split('/').map(Number);
 const only = process.argv[3];
@@ -73,14 +94,11 @@ for (const [what, file, from, to, suite] of mine) {
     const code = readFileSync(join(copy, file), 'utf8');
     if (code.split(from).length !== 2) throw new Error(`"${what}": the line to sabotage isn't there exactly once`);
     writeFileSync(join(copy, file), code.replace(from, () => to));
-    const { status, stdout } = spawnSync(process.execPath, ['--test', `tests/${suite}.test.ts`], { cwd: copy, encoding: 'utf8', timeout: 60_000 });
-    const noticed = /^✖ (?!failing)(.+?) \(/m.exec(stdout)?.[1];
-    // A test that didn't even start notices nothing: it has to be one of them saying no.
-    const good = status !== 0 && noticed !== undefined && /ℹ pass [1-9]/.test(stdout);
-    if (!good) unnoticed += 1;
-    console.log(`${good ? 'noticed  ' : 'UNNOTICED'}  ${what}${good ? `  <- ${noticed}` : ''}`);
+    const { noticed, why } = await firstComplaint(copy, suite);
+    if (!noticed) unnoticed += 1;
+    console.log(noticed ? `noticed    ${what}  <- ${noticed}` : `UNNOTICED  ${what}: ${why}`);
   } finally {
-    rmSync(copy, { recursive: true });
+    rmSync(copy, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 console.log(`${mine.length - unnoticed} of ${mine.length} noticed`);

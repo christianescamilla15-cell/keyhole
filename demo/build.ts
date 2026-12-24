@@ -1,5 +1,5 @@
 /** Puts the page together in demo/dist. It takes the same code the server runs: there is no second version to keep up. */
-import { cpSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 
 const at = (path: string): string => new URL(path, import.meta.url).pathname;
@@ -7,6 +7,11 @@ rmSync(at('dist'), { recursive: true, force: true });
 cpSync(at('public'), at('dist'), { recursive: true });
 for (const folder of ['dist', 'dist/console']) cpSync(at('../src/console/fonts'), at(`${folder}/fonts`), { recursive: true });
 cpSync(at('../src/console/console.css'), at('dist/console/console.css'));
+// While the repository isn't public, nothing on the page leads to it: NO_SOURCE=1 node demo/build.ts
+if (process.env['NO_SOURCE']) {
+  const html = readFileSync(at('dist/index.html'), 'utf8');
+  writeFileSync(at('dist/index.html'), html.replace(/ ?<(a|span)\b[^>]* data-source\b[^>]*>.*?<\/\1>/g, ''));
+}
 await build({
   entryPoints: { app: at('src/app.ts'), engine: at('src/engine.ts'), 'console/app': at('src/console-app.ts'), 'console/engine': at('src/console-engine.ts') },
   outdir: at('dist'),
