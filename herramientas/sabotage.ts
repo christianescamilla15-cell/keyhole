@@ -1,0 +1,85 @@
+/**
+ * Removes each defence, one at a time, in a copy of the code, and runs the tests that should notice. A defence whose
+ * absence no test notices is only a claim. Usage: node herramientas/sabotage.ts [part/parts] [words]
+ */
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const GATEWAY = 'src/core/gateway.ts';
+const POLICY = 'src/core/policy.ts';
+const SIGNATURE = 'src/core/signature.ts';
+const CONTROL = 'src/core/control.ts';
+const LEDGER = 'src/core/ledger.ts';
+const VAULT = 'src/core/vault.ts';
+const CHANNEL = 'src/core/channel.ts';
+type Sabotage = readonly [what: string, file: string, from: string, to: string, test: string];
+
+const ALL: readonly Sabotage[] = [
+  ['a repeated message gets in', GATEWAY, 'if (uses > 1) {', 'if (uses > 1e9) {', 'gateway'],
+  ['repeated messages count against the key', GATEWAY, "if (uses === 2) await record", 'key.calls += 1; await tx.saveKey(key); if (uses === 2) await record', 'gateway'],
+  ['no limit of people', GATEWAY, '(people[i] as number) >= purpose.people[name]', 'false', 'gateway'],
+  ['one more person than the limit', GATEWAY, '(people[i] as number) >= purpose.people[name]', '(people[i] as number) > purpose.people[name]', 'gateway'],
+  ['asking again about someone counts twice', GATEWAY, 'if (!counted && ', 'if (', 'gateway'],
+  ['decoys don’t end the key', GATEWAY, "freeze('decoy');", '', 'gateway'],
+  ['guessing costs nothing', GATEWAY, "freeze('guessing');", '', 'gateway'],
+  ['an answer that isn’t written down', GATEWAY, 'await record(tx, key.id, answered, person.ref);', '', 'gateway'],
+  ['whoever reads can write', GATEWAY, "if (key.role !== 'writer') return refuse('role');", '', 'gateway'],
+  ['two people with the same email', GATEWAY, "if (holder && holder.id !== found?.id) return refuse('taken', name);", '', 'gateway'],
+  ['a fast key isn’t slowed down', GATEWAY, "if (key.calls > policy.keys.callsPerMinute) return refuse('too-fast');", '', 'gateway'],
+  ['a held key fills the ledger', GATEWAY, 'HOLDS_EVERYTHING.has(code) ? key.calls > 1 :', '', 'gateway'],
+  ['what a stranger wrote ends up in the ledger', POLICY, "(own(policy.fields, name) ? name : 'unknown')", 'name', 'gateway'],
+  ['a field out of place is left out quietly', POLICY, "if (!treatment) return no('field', known(name));", 'if (!treatment) continue;', 'gateway'],
+  ['whoever writes can read', POLICY, "if (key.role !== 'reader') return no('role');", '', 'gateway'],
+  ['no case needed', POLICY, "if (purpose.needsCase && question.case === undefined) return no('case');", '', 'gateway'],
+  ['an ended permission still works', POLICY, "if (now >= grant.until) return no('grant-ended');", '', 'gateway'],
+  ['an ended key still works', POLICY, "if (now >= key.until) return 'ended';", '', 'gateway'],
+  ['a forgotten key still works', POLICY, "return 'asleep';", 'return null;', 'gateway'],
+  ['names JavaScript already has', POLICY, 'Object.hasOwn(table, name) ? table[name] : undefined', 'table[name]', 'price'],
+  ['a price lower than the real one', POLICY, 'Math.floor((left - 1) / size) + 1', 'Math.ceil(left / size) - 1', 'price'],
+  ['a price for a single window', POLICY, 'windows(MONTH) * month, population', 'month, population', 'price'],
+  ['the body isn’t checked', SIGNATURE, 'if (!same(utf8(digest), utf8(await digestOf(message.body)))) return \'digest\';', '', 'messages'],
+  ['any signature will do', SIGNATURE, "? null : 'signature'", "? null : null", 'messages'],
+  ['old messages get in', SIGNATURE, "if (signed.expires + SKEW_S < now) return 'expired';", '', 'messages'],
+  ['messages from the future get in', SIGNATURE, "if (signed.created > now + SKEW_S) return 'early';", '', 'messages'],
+  ['the message says how to check it', SIGNATURE, 'tag="keyhole\\/1"$/', 'tag="keyhole\\/1"/', 'messages'],
+  ['a message for another gateway gets in', CHANNEL, "if (message.method !== 'POST' || message.authority !== own.authority) return 'address';", '', 'messages'],
+  ['approving your own proposal', CONTROL, "need(proposal.by !== who.id, 'someone else has to approve it');", '', 'gateway'],
+  ['a proposal never expires', CONTROL, 'at - proposal.at < PROPOSAL_LIFE', 'true', 'gateway'],
+  ['closing a period leaves the old key', CONTROL, 'await master.destroyBefore(period);', '', 'period'],
+  ['erasing leaves the person', CONTROL, 'return tx.erasePerson(((await tx.personByRef(action.ref)) as { id: string }).id);', 'return undefined;', 'gateway'],
+  ['a changed line isn’t noticed', LEDGER, 'if ((await hashOf(entry)) !== entry.hash)', 'if (false)', 'ledger'],
+  ['a cut end isn’t noticed', LEDGER, 'if (!entry) problems.push', 'if (false) problems.push', 'ledger'],
+  ['the outside copy isn’t looked at', LEDGER, 'if (witness && ', 'if (false && ', 'ledger'],
+  ['a checkpoint signed by anyone', LEDGER, 'if (!good) {', 'if (false) {', 'ledger'],
+  ['a value moved to another person opens', VAULT, "framed('keyhole/1 value', id, field, revision)", "framed('keyhole/1 value')", 'period'],
+  ['two apps share the same name for someone', VAULT, "this.#mac('alias', app, person.id)", "this.#mac('alias', person.id)", 'period'],
+];
+
+const root = new URL('..', import.meta.url).pathname;
+const [part = 1, parts = 1] = (process.argv[2] ?? '1/1').split('/').map(Number);
+const only = process.argv[3];
+const mine = ALL.filter(([what], i) => i % parts === part - 1 && (!only || what.includes(only)));
+let unnoticed = 0;
+for (const [what, file, from, to, suite] of mine) {
+  const copy = mkdtempSync(join(tmpdir(), 'keyhole-sabotage-'));
+  try {
+    for (const folder of ['src', 'tests', 'attacks']) cpSync(join(root, folder), join(copy, folder), { recursive: true });
+    cpSync(join(root, 'package.json'), join(copy, 'package.json'));
+    symlinkSync(join(root, 'node_modules'), join(copy, 'node_modules'));
+    const code = readFileSync(join(copy, file), 'utf8');
+    if (code.split(from).length !== 2) throw new Error(`"${what}": the line to sabotage isn't there exactly once`);
+    writeFileSync(join(copy, file), code.replace(from, () => to));
+    const { status, stdout } = spawnSync(process.execPath, ['--test', `tests/${suite}.test.ts`], { cwd: copy, encoding: 'utf8', timeout: 60_000 });
+    const noticed = /^✖ (?!failing)(.+?) \(/m.exec(stdout)?.[1];
+    // A test that didn't even start notices nothing: it has to be one of them saying no.
+    const good = status !== 0 && noticed !== undefined && /ℹ pass [1-9]/.test(stdout);
+    if (!good) unnoticed += 1;
+    console.log(`${good ? 'noticed  ' : 'UNNOTICED'}  ${what}${good ? `  <- ${noticed}` : ''}`);
+  } finally {
+    rmSync(copy, { recursive: true });
+  }
+}
+console.log(`${mine.length - unnoticed} of ${mine.length} noticed`);
+process.exitCode = unnoticed ? 1 : 0;

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyhole · You just stole a key</title>
+<meta name="description" content="You have a stolen key to 1,000 people’s records. See how many you can take from an ordinary API, and how many from Keyhole. It all runs in your browser.">
+<meta name="theme-color" content="#4a0d1c">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/familjen-grotesk-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/familjen-grotesk-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="https://github.com/christianescamilla15-cell/keyhole">Keyhole</a>
+  <nav>
+    <a id="language" href="?lang=es" hreflang="es" lang="es">Español</a>
+    <a href="https://github.com/christianescamilla15-cell/keyhole" data-t="code">Code</a>
+  </nav>
+</header>
+<main>
+  <noscript><p class="notice">This page runs the real gateway in your browser, so it needs JavaScript. The code, its tests and the explanation are on
+    <a href="https://github.com/christianescamilla15-cell/keyhole">GitHub</a>.</p></noscript>
+
+  <section class="heist" id="heist" hidden>
+    <div class="pitch">
+      <h1 data-t="title"></h1>
+      <p class="lead" data-t="lead"></p>
+    </div>
+
+    <div class="tag" id="tag">
+      <svg class="key" viewBox="0 0 196 84" aria-hidden="true"><g transform="rotate(9 150 40)"><path d="M116 30H8v11h9v15h13V41h8v11h13V41h65z" fill="#d8a44a"/><circle cx="142" cy="36" r="23" fill="none" stroke="#d8a44a" stroke-width="12"/></g><path d="M150 57c4 13 16 13 21 4" fill="none" stroke="#fff3df" stroke-width="3" stroke-linecap="round"/></svg>
+      <div class="label">
+        <h2 class="label-title" data-t="tag_title"></h2>
+        <dl>
+          <div><dt data-t="tag_stolen"></dt><dd id="tag-people"></dd></div>
+          <div><dt data-t="tag_clear"></dt><dd id="tag-clear"></dd></div>
+          <div><dt data-t="tag_partly"></dt><dd id="tag-partly"></dd></div>
+          <div><dt data-t="tag_never"></dt><dd id="tag-never"></dd></div>
+        </dl>
+      </div>
+    </div>
+
+    <div class="ways">
+      <h2 data-t="ways"></h2>
+      <ul id="ways"></ul>
+      <p class="again" data-t="again"></p>
+    </div>
+
+    <div class="fields" id="fields">
+      <article id="usual">
+        <h3 data-t="usual"></h3>
+        <canvas role="img"></canvas>
+        <p class="count" aria-live="polite"></p>
+        <p class="end"></p>
+        <div class="row"></div>
+      </article>
+      <article id="keyhole">
+        <h3>Keyhole</h3>
+        <canvas role="img"></canvas>
+        <p class="count" aria-live="polite"></p>
+        <p class="end"></p>
+        <div class="row"></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="own" id="own" hidden>
+    <div>
+      <h2 data-t="own_title"></h2>
+      <p class="lead" data-t="own_lead"></p>
+      <p class="tools" id="tools" data-t="own_tools"></p>
+    </div>
+    <div class="desk">
+      <label class="unseen" for="script" data-t="own_label"></label>
+      <textarea id="script" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="tools" maxlength="6000"></textarea>
+      <div class="desk-run"><button type="button" id="run" data-t="own_run"></button><button type="button" id="stop" data-t="own_stop" hidden></button></div>
+      <pre id="log" role="log" aria-live="polite" hidden></pre>
+    </div>
+  </section>
+
+  <section class="news" id="news" hidden>
+    <h2 data-t="news_title"></h2>
+    <p class="lead" data-t="news_lead"></p>
+    <ul>
+      <li><h3 data-t="news_empty_t"></h3><p data-t="news_empty"></p><p class="here" data-t="news_empty_k"></p><p><a href="https://github.com/advisories/GHSA-gmvf-9v4p-v8jc"><span data-t="source"></span>: GitHub, CVE-2026-44351</a></p></li>
+      <li><h3 data-t="news_short_t"></h3><p data-t="news_short"></p><p class="here" data-t="news_short_k"></p><p><a href="https://osv.dev/vulnerability/EEF-CVE-2026-65625"><span data-t="source"></span>: OSV, CVE-2026-65625</a></p></li>
+      <li><h3 data-t="news_old_t"></h3><p data-t="news_old"></p><p class="here" data-t="news_old_k"></p><p><a href="https://techcrunch.com/2026/09/15/the-worst-hacks-and-breaches-of-2026-so-far/"><span data-t="source"></span>: TechCrunch</a></p></li>
+    </ul>
+  </section>
+
+  <section class="under" id="under" hidden>
+    <h2 data-t="under_title"></h2>
+    <ul><li data-t="under_1"></li><li data-t="under_2"></li><li id="honest"></li></ul>
+    <p><a class="go" href="https://github.com/christianescamilla15-cell/keyhole" data-t="read"></a></p>
+  </section>
+</main>
+<footer class="foot"><a href="https://christianhernandez.vercel.app" data-t="made">Christian Hernández</a></footer>
+</body>
+</html>

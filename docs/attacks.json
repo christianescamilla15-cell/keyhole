@@ -1,0 +1,120 @@
+{
+  "people": 1000,
+  "decoys": 10,
+  "results": [
+    {
+      "attack": "dump",
+      "usual": {
+        "people": 1000,
+        "end": "all"
+      },
+      "keyhole": {
+        "people": 20,
+        "end": "hour",
+        "hours": 0
+      }
+    },
+    {
+      "attack": "slow",
+      "usual": {
+        "people": 1000,
+        "end": "all"
+      },
+      "keyhole": {
+        "people": 73,
+        "end": "decoy",
+        "hours": 24
+      }
+    },
+    {
+      "attack": "forgotten",
+      "usual": {
+        "people": 1000,
+        "end": "all"
+      },
+      "keyhole": {
+        "people": 0,
+        "end": "ended",
+        "hours": 35040
+      }
+    },
+    {
+      "attack": "nosy",
+      "usual": {
+        "people": 1,
+        "end": "everything"
+      },
+      "keyhole": {
+        "people": 0,
+        "end": "field",
+        "hours": 0
+      }
+    },
+    {
+      "attack": "forge",
+      "usual": {
+        "people": 1000,
+        "end": "all"
+      },
+      "keyhole": {
+        "people": 0,
+        "end": "not-accepted",
+        "hours": 0
+      }
+    },
+    {
+      "attack": "replay",
+      "usual": {
+        "people": 1,
+        "end": "again"
+      },
+      "keyhole": {
+        "people": 0,
+        "end": "repeated",
+        "hours": 0
+      }
+    },
+    {
+      "attack": "backup",
+      "usual": {
+        "people": 1000,
+        "end": "all"
+      },
+      "keyhole": {
+        "people": 0,
+        "end": "noise",
+        "hours": 0
+      }
+    },
+    {
+      "attack": "cover",
+      "usual": {
+        "people": 1,
+        "end": "unseen"
+      },
+      "keyhole": {
+        "people": 1,
+        "end": "seen",
+        "hours": 0
+      }
+    },
+    {
+      "attack": "insider",
+      "usual": {
+        "people": 1000,
+        "end": "all"
+      },
+      "keyhole": {
+        "people": 0,
+        "end": "second-person",
+        "hours": 0
+      }
+    }
+  ],
+  "patientThieves": {
+    "runs": 60,
+    "median": 65,
+    "most": 286,
+    "withoutDecoys": 600
+  }
+}
