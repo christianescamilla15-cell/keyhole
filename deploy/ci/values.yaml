@@ -1,0 +1,15 @@
+# For the cluster of the tests: two copies, and master keys in an emulator of KMS.
+image: { repository: keyhole, tag: ci, pullPolicy: Never }
+authority: keyhole.default.svc
+controlAuthority: keyhole-control.default.svc
+masterKeys: { kind: kms, name: ci }
+networkPolicy:
+  apps: [{ podSelector: { matchLabels: { role: app } } }]
+  operators: [{ podSelector: { matchLabels: { role: operator } } }]
+  database: { podSelector: { matchLabels: { app: db } }, port: 5432 }
+  kms: [{ cidr: 0.0.0.0/0, port: 8080 }]
+env:
+  - { name: AWS_ENDPOINT_URL_KMS, value: 'http://kms.default.svc:8080' }
+  - { name: AWS_REGION, value: eu-west-2 }
+  - { name: AWS_ACCESS_KEY_ID, value: local }
+  - { name: AWS_SECRET_ACCESS_KEY, value: local }

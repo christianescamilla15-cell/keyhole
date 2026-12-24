@@ -1,0 +1,39 @@
+{{- $doors := dict "apps" .Values.networkPolicy.apps "operators" .Values.networkPolicy.operators "health" .Values.networkPolicy.metrics }}
+{{- $database := .Values.networkPolicy.database }}
+{{- if not (or $database.cidr $database.podSelector) }}{{ fail "networkPolicy.database: say where PostgreSQL is, by cidr or podSelector" }}{{ end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "keyhole.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "keyhole.selector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  {{- if not (or .Values.networkPolicy.apps .Values.networkPolicy.operators .Values.networkPolicy.metrics) }}
+  ingress: []
+  {{- else }}
+  ingress:
+    {{- range $port, $from := $doors }}
+    {{- with $from }}
+    - from: {{- toYaml . | nindent 8 }}
+      ports: [{ port: {{ $port }}, protocol: TCP }]
+    {{- end }}
+    {{- end }}
+  {{- end }}
+  egress:
+    - to: [{ namespaceSelector: {}, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to:
+        {{- if $database.cidr }}
+        - ipBlock: { cidr: {{ $database.cidr }} }
+        {{- else }}
+        - podSelector: {{- toYaml $database.podSelector | nindent 12 }}
+        {{- end }}
+      ports: [{ port: {{ $database.port }}, protocol: TCP }]
+    {{- if eq .Values.masterKeys.kind "kms" }}
+    {{- range .Values.networkPolicy.kms }}
+    - to: [{ ipBlock: { cidr: {{ .cidr }} } }]
+      ports: [{ port: {{ .port }}, protocol: TCP }]
+    {{- end }}
+    {{- end }}

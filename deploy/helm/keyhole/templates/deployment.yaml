@@ -1,0 +1,87 @@
+{{- include "keyhole.check" . }}
+{{- $folder := eq .Values.masterKeys.kind "folder" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "keyhole.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {{- include "keyhole.selector" . | nindent 6 }}
+  strategy:
+    {{- if $folder }}
+    type: Recreate
+    {{- else }}
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+    {{- end }}
+  template:
+    metadata:
+      labels: {{- include "keyhole.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false # If not, a Service called keyhole puts a KEYHOLE_PORT of its own in here.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {{- include "keyhole.selector" . | nindent 14 }}
+      containers:
+        - name: keyhole
+          image: "{{ .Values.image.repository }}{{ if .Values.image.digest }}@{{ .Values.image.digest }}{{ else }}:{{ .Values.image.tag }}{{ end }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          env:
+            - name: KEYHOLE_DATABASE
+              valueFrom: { secretKeyRef: { name: {{ .Values.databaseSecret }}, key: url } }
+            - { name: KEYHOLE_SECRETS, value: /secrets }
+            - { name: KEYHOLE_MASTER_KEYS, value: {{ if $folder }}'folder:/periods'{{ else }}{{ printf "kms:%s" .Values.masterKeys.name | quote }}{{ end }} }
+            - { name: KEYHOLE_AUTHORITY, value: {{ .Values.authority | quote }} }
+            - { name: KEYHOLE_CONTROL_AUTHORITY, value: {{ .Values.controlAuthority | quote }} }
+            - { name: KEYHOLE_WITNESS, value: {{ .Values.witness | quote }} }
+            - { name: KEYHOLE_CHECKPOINT_SECONDS, value: {{ .Values.checkpointSeconds | quote }} }
+            {{- with .Values.env }}{{ toYaml . | nindent 12 }}{{ end }}
+          ports:
+            - { name: apps, containerPort: 8080 }
+            - { name: operators, containerPort: 8081 }
+            - { name: health, containerPort: 8082 }
+          startupProbe: { httpGet: { path: /healthz, port: health }, periodSeconds: 1, failureThreshold: 60 }
+          livenessProbe: { httpGet: { path: /healthz, port: health }, periodSeconds: 10, timeoutSeconds: 3 }
+          readinessProbe: { httpGet: { path: /readyz, port: health }, periodSeconds: 5, timeoutSeconds: 3 }
+          # Kubernetes stops sending work at the same time as it says goodbye. This gives the news time to arrive.
+          lifecycle: { preStop: { sleep: { seconds: 5 } } }
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - { name: secrets, mountPath: /secrets, readOnly: true }
+            {{- if $folder }}
+            - { name: periods, mountPath: /periods }
+            {{- end }}
+      volumes:
+        - name: secrets
+          secret:
+            secretName: {{ .Values.secretsSecret }}
+            defaultMode: 0440
+            items:
+              - { key: index.key, path: index.key }
+              - { key: audit.key, path: audit.key }
+              {{- range .Values.gatewayKeys }}
+              - { key: {{ . }}.key, path: gateway/{{ . }}.key }
+              - { key: {{ . }}.pub, path: gateway/{{ . }}.pub }
+              {{- end }}
+        {{- if $folder }}
+        - name: periods
+          persistentVolumeClaim: { claimName: {{ .Release.Name }}-periods }
+        {{- end }}

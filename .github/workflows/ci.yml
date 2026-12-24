@@ -1,0 +1,121 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+
+permissions: { contents: read }
+concurrency: { group: 'ci-${{ github.ref }}', cancel-in-progress: true }
+defaults: { run: { shell: bash } } # With pipefail: a failure doesn't get lost in a pipe.
+
+jobs:
+  tests:
+    name: tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { node: [24, 26] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: '${{ matrix.node }}', cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test 2>&1 | tee tests.log
+      - name: they did run
+        run: grep -Eq '^ℹ tests [1-9][0-9]' tests.log
+
+  postgres:
+    name: PostgreSQL ${{ matrix.postgres }}, KMS and killing the server
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { postgres: [16, 17, 18] } }
+    services:
+      db:
+        image: postgres:${{ matrix.postgres }}-alpine
+        env: { POSTGRES_PASSWORD: only-to-test }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 30
+      kms:
+        image: nsmithuk/local-kms:3@sha256:360d7377b6f3687c89a622236791e4fa3f7316366267b437829edbdfa8a5fc60
+        ports: ['8080:8080']
+    env:
+      KEYHOLE_TEST_PG: postgres://postgres:only-to-test@127.0.0.1:5432/postgres
+      KEYHOLE_TEST_KMS: http://127.0.0.1:8080
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 26, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: npm run test:pg
+      - run: npm run test:kms
+
+  browser:
+    name: console and demo, in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: only-to-test }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 30
+    env: { KEYHOLE_TEST_PG: 'postgres://postgres:only-to-test@127.0.0.1:5432/postgres', KEYHOLE_SHOTS: '${{ github.workspace }}/shots' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 26, cache: npm }
+      - run: npm ci --ignore-scripts && mkdir shots
+      - run: npm run test:browser
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: shots, path: shots }
+
+  sabotage:
+    name: every defence, removed (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy: { fail-fast: false, matrix: { part: [1/4, 2/4, 3/4, 4/4] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 26, cache: npm }
+      - run: npm ci --ignore-scripts
+      - name: take each one out and see that a test complains
+        run: node herramientas/sabotage.ts ${{ matrix.part }}
+
+  trial:
+    name: the trial in the README, and how fast it is
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 26, cache: npm }
+      - run: docker compose up -d --build --wait
+      - run: docker compose run --rm ask M100467 | tee answer.txt && grep -q '"phone":"••••5676"' answer.txt
+      - run: curl -fsS http://localhost:8081/console/ | grep -q '<title>Keyhole'
+      - run: docker compose down -v
+      - run: npm ci --ignore-scripts
+      - name: load
+        run: |
+          docker run -d --name db -e POSTGRES_PASSWORD=only-to-test -p 5432:5432 postgres:17-alpine >/dev/null
+          until docker exec db pg_isready -h 127.0.0.1 -q; do sleep 0.5; done
+          KEYHOLE_TEST_PG=postgres://postgres:only-to-test@127.0.0.1:5432/postgres OUT="$GITHUB_STEP_SUMMARY" node herramientas/load.ts
+
+  deploy:
+    name: Terraform, and two copies in a cluster
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: 26, cache: npm }
+      - run: npm ci --ignore-scripts
+      - name: Terraform
+        run: |
+          terraform() { docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/deploy/terraform:/w" -w /w hashicorp/terraform:1.14@sha256:1d10ec4073f4ddbdf34a28540a3b9250852ab500cb1c53f68c8bd17d82f474d8 "$@"; }
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
+          terraform test
+      - run: helm lint deploy/helm/keyhole -f deploy/ci/values.yaml --strict
+      - run: deploy/ci/cluster.sh

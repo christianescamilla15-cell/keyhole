@@ -19,7 +19,8 @@ export async function writeSecret(path: string, value: Bytes | string): Promise<
 }
 
 async function readSecret(path: string): Promise<Bytes> {
-  if ((await stat(path)).mode & 0o077) throw new Error(`${path} can be read by others: chmod 600 it before starting`);
+  // Its own group may read it, because that is how Kubernetes hands secrets out. Nobody else, and nobody else may write.
+  if ((await stat(path)).mode & 0o037) throw new Error(`${path} can be read or changed by others: chmod 600 it before starting`);
   return fromBase64Url((await readFile(path, 'utf8')).trim());
 }
 
@@ -70,6 +71,15 @@ export class FolderMasterKeys implements MasterKeys {
       throw error;
     }
   }
+}
+
+/** Where the master keys live: `folder:/some/place`, or `kms:some-name` for AWS KMS. */
+export async function masterKeysAt(place: string): Promise<MasterKeys> {
+  const [, kind, name] = /^(folder|kms):(.+)$/.exec(place) ?? [];
+  if (!kind || !name) throw new Error(`KEYHOLE_MASTER_KEYS: folder:/some/place or kms:some-name, not "${place}"`);
+  if (kind === 'folder') return new FolderMasterKeys(name);
+  const { KmsMasterKeys } = await import('./kms.ts'); // Only whoever uses it needs it installed.
+  return new KmsMasterKeys(name);
 }
 
 export interface GatewaySecrets {

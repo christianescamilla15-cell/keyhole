@@ -58,6 +58,8 @@ test('from nothing to answering, killed over and over without losing a line, and
   const auditKey = /audit key.*: +(\S+)/.exec(said)![1]!;
   assert.throws(() => cli(env, 'init', '--operator', `op:iris=${iris}`, '--operator', `op:omar=${omar}`), /already exists/);
 
+  assert.throws(() => cli({ ...env, KEYHOLE_PORT: 'tcp://10.0.0.1:80' }, 'serve'), /KEYHOLE_PORT has to be a port/);
+
   let server = await start(env);
   const as = (who: string): Record<string, string> => ({
     KEYHOLE_URL: server.control,
@@ -136,6 +138,12 @@ test('from nothing to answering, killed over and over without losing a line, and
   assert.equal((await fetch(`${server.health}/readyz`)).status, 200);
   assert.match(await (await fetch(`${server.health}/metrics`)).text(), /keyhole_seconds_count \d+/);
   assert.equal((await fetch(`${server.apps}/v1/ask`)).status, 404);
+  assert.equal((await fetch(`${server.apps}/console/`)).status, 404, 'the console isn’t on the apps’ door');
+  const console_ = await fetch(server.control);
+  assert.deepEqual([console_.status, new URL(console_.url).pathname], [200, '/console/']);
+  assert.match(console_.headers.get('content-security-policy')!, /default-src 'none'; script-src 'self';/);
+  assert.equal((await fetch(`${server.control}/console/../../package.json`)).status, 404);
+  assert.equal((await fetch(`${server.control}/server/keys.ts`)).status, 404, 'only what the console uses is given out');
   assert.equal((await fetch(`${server.apps}/v1/ask`, { method: 'POST', body: 'hello' })).status, 401);
   assert.equal((await fetch(`${server.apps}/v1/control`, { method: 'POST', body: 'hello' })).status, 404);
   const large = await fetch(`${server.apps}/v1/ask`, { method: 'POST', body: 'x'.repeat(200_000) }).then((r) => r.status, () => 0);

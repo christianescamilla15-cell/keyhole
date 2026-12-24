@@ -1,0 +1,43 @@
+# To try it on your own computer. For anything real, start from docs/RUNBOOK.md: these passwords are in plain sight.
+name: keyhole
+x-keyhole: &keyhole
+  build: .
+  image: keyhole:local
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  volumes: ['keys:/keys']
+x-settings: &settings
+  KEYHOLE_DATABASE: postgres://keyhole:only-to-try-it@db:5432/keyhole
+  KEYHOLE_SECRETS: /keys
+  KEYHOLE_AUTHORITY: localhost:8080
+  KEYHOLE_CONTROL_AUTHORITY: localhost:8081
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: keyhole, POSTGRES_PASSWORD: only-to-try-it, POSTGRES_DB: keyhole }
+    volumes: ['data:/var/lib/postgresql/data']
+    healthcheck: { test: ['CMD-SHELL', 'pg_isready -U keyhole'], interval: 2s, timeout: 3s, retries: 30 }
+
+  setup:
+    <<: *keyhole
+    entrypoint: ['node', 'src/sample/try.ts']
+    environment: *settings
+    depends_on: { db: { condition: service_healthy } }
+
+  keyhole:
+    <<: *keyhole
+    environment: { <<: *settings, KEYHOLE_WITNESS: '-' }
+    ports: ['127.0.0.1:8080:8080', '127.0.0.1:8081:8081']
+    depends_on: { setup: { condition: service_completed_successfully } }
+
+  # docker compose run --rm ask M100467
+  ask:
+    <<: *keyhole
+    profiles: [ask]
+    network_mode: 'service:keyhole'
+    entrypoint: ['node', 'src/sample/ask.ts']
+    environment: { KEYHOLE_URL: 'http://localhost:8080', KEYHOLE_SECRETS: /keys }
+
+volumes: { keys: {}, data: {} }

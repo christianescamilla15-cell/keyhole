@@ -1,0 +1,81 @@
+# Every step has to show that it looked at something, and not only that it ended.
+name: security
+on:
+  push: { branches: [main] }
+  pull_request:
+  schedule: [{ cron: '17 6 * * 1' }] # On Mondays too, because what didn't change can have a new hole.
+
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+
+jobs:
+  secrets:
+    name: secrets (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - run: >-
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo"
+          ghcr.io/gitleaks/gitleaks:v8.21.2 git /repo --redact --verbose --exit-code 1
+          2>&1 | tee gitleaks.log
+      - if: always()
+        run: grep -Eq '[1-9][0-9]* commits scanned' gitleaks.log
+
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-latest
+    permissions: { security-events: write, contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        with: { languages: javascript-typescript, queries: security-and-quality }
+      - uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    permissions: { security-events: write, contents: read }
+    container:
+      image: semgrep/semgrep:1.186.0@sha256:6e1b04340e60e910fbb4ddbf3c857ab0918f064417ad5ac530014ccb3cf8c8f1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: semgrep scan --config p/default --error --sarif -o semgrep.sarif --json-output=semgrep.json
+      - if: always()
+        run: python3 herramientas/verificar_reportes.py semgrep semgrep.json
+      - if: always()
+        run: python3 herramientas/verificar_reportes.py depurar-sarif semgrep.sarif
+      - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        if: always()
+        with: { sarif_file: semgrep.sarif, category: semgrep }
+
+  packages:
+    name: packages, image and what is deployed (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: what there is to look at
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { scan-type: fs, format: json, output: trivy.json, list-all-pkgs: 'true', exit-code: '0' }
+      - run: python3 herramientas/verificar_reportes.py trivy trivy.json
+      - name: packages
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { scan-type: fs, severity: 'CRITICAL,HIGH', ignore-unfixed: 'true', trivyignores: .trivyignore, exit-code: '1' }
+      - run: docker build -q -t keyhole:scan .
+      - name: image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { scan-type: image, image-ref: 'keyhole:scan', severity: 'CRITICAL,HIGH', ignore-unfixed: 'true', trivyignores: .trivyignore, exit-code: '1' }
+      - name: the chart as it would be installed
+        run: mkdir rendered && helm template keyhole deploy/helm/keyhole -f deploy/ci/values.yaml --set image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000000 > rendered/keyhole.yaml
+      - name: how it is deployed
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { scan-type: config, severity: 'CRITICAL,HIGH', exit-code: '1' }
+
+  sbom:
+    name: SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with: { format: spdx-json, output-file: sbom.spdx.json }
+      - run: python3 herramientas/verificar_reportes.py sbom sbom.spdx.json

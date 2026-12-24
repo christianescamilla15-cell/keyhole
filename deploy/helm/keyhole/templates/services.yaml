@@ -1,0 +1,49 @@
+{{- range $name, $port := dict "" "apps" "-control" "operators" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Release.Name }}{{ $name }}
+  labels: {{- include "keyhole.labels" $ | nindent 4 }}
+spec:
+  selector: {{- include "keyhole.selector" $ | nindent 4 }}
+  ports:
+    - { name: http, port: 80, targetPort: {{ $port }} }
+---
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "keyhole.labels" . | nindent 4 }}
+  {{- with .Values.serviceAccount.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+automountServiceAccountToken: false
+{{- if gt (int .Values.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "keyhole.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {{- include "keyhole.selector" . | nindent 6 }}
+{{- end }}
+{{- if eq .Values.masterKeys.kind "folder" }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-periods
+  labels: {{- include "keyhole.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep # Without these keys nobody in the database can be read again.
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.masterKeys.folder.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: { requests: { storage: {{ .Values.masterKeys.folder.size }} } }
+{{- end }}

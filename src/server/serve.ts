@@ -4,10 +4,10 @@ import { toBase64Url } from '../core/bytes.ts';
 import { Control } from '../core/control.ts';
 import { type Event, Gateway, MAX_BODY } from '../core/gateway.ts';
 import type { KeyPair } from '../core/hpke.ts';
-import { type MasterKeys, Vault } from '../core/vault.ts';
+import { Vault } from '../core/vault.ts';
 import { migrate, PostgresStore } from '../store/postgres.ts';
 import { APP_PATHS, CONTROL_PATHS, listen, listenHealth } from './http.ts';
-import { FolderMasterKeys, loadSecrets } from './keys.ts';
+import { loadSecrets, masterKeysAt } from './keys.ts';
 import { Metrics } from './metrics.ts';
 import { consolePages } from './pages.ts';
 
@@ -21,10 +21,11 @@ export interface ServerSettings {
   readonly controlPort: number;
   readonly healthPort: number;
   readonly host: string;
-  /** Where each signed checkpoint is also left. It should be somewhere this machine can add to but not erase. */
+  /** `folder:…` or `kms:…`. If it isn't said, a folder inside the secrets. */
+  readonly masterKeys?: string;
+  /** Where each signed checkpoint is also left: a file, or `-` for the log. It should end up where this machine can’t erase it. */
   readonly witness?: string;
   readonly checkpointEveryMs: number;
-  readonly master?: MasterKeys;
   readonly log?: (line: Record<string, unknown>) => void;
 }
 
@@ -57,7 +58,7 @@ export async function serve(settings: ServerSettings): Promise<Running> {
   const { gatewayKeys, indexKey, auditSigner } = await loadSecrets(settings.secrets);
   await migrate(settings.database);
   const store = new PostgresStore(settings.database);
-  const master = settings.master ?? new FolderMasterKeys(`${settings.secrets}/periods`);
+  const master = await masterKeysAt(settings.masterKeys ?? `folder:${settings.secrets}/periods`);
   const metrics = new Metrics();
   const running = new Set<Promise<unknown>>();
   const background = (name: string, work: () => Promise<unknown>): void => {
@@ -89,7 +90,9 @@ export async function serve(settings: ServerSettings): Promise<Running> {
 
   const leave = async (): Promise<void> => {
     const checkpoint = await control.checkpoint();
-    if (settings.witness) await appendFile(settings.witness, `${JSON.stringify(checkpoint)}\n`);
+    metrics.sealed(Date.now());
+    if (settings.witness === '-') log({ level: 'info', what: 'checkpoint', checkpoint });
+    else if (settings.witness) await appendFile(settings.witness, `${JSON.stringify(checkpoint)}\n`);
   };
   const timers = [
     setInterval(() => background('checkpoint', leave), settings.checkpointEveryMs),

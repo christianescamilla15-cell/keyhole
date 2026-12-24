@@ -1,0 +1,50 @@
+image:
+  repository: ghcr.io/christianescamilla15-cell/keyhole
+  # Say which one by digest: a tag can be moved, and this is the last place where that should be possible.
+  digest: ''
+  tag: ''
+  pullPolicy: IfNotPresent
+
+# The names apps and operators call it by. A message signed for another name isn't accepted.
+authority: ''
+controlAuthority: ''
+
+masterKeys:
+  # kms: AWS KMS, called by `name`. Any number of replicas.
+  # folder: files in a volume of its own. One replica, because nobody else can see that volume.
+  kind: kms
+  name: keyhole
+  folder: { size: 1Gi, storageClass: '' }
+
+# A Secret with `url`: the connection to PostgreSQL. `migrate` needs to own the schemas; what runs day to day drops to
+# the role keyhole_app, which can add to the ledger but not change it.
+databaseSecret: keyhole-database
+# A Secret with what `keyhole init` left: index.key, audit.key, and for each gateway key its .key and .pub.
+secretsSecret: keyhole-secrets
+gatewayKeys: [g1]
+
+replicas: 2
+checkpointSeconds: 60
+# Each signed checkpoint goes to the log. Send that log somewhere this cluster can write to and not erase.
+witness: '-'
+
+serviceAccount:
+  annotations: {}
+env: []
+
+resources:
+  requests: { cpu: 250m, memory: 160Mi }
+  limits: { memory: 384Mi }
+
+# Who gets to each door. Empty means nobody: say it.
+networkPolicy:
+  apps: []
+  operators: []
+  metrics: []
+  database: { cidr: '', podSelector: {}, port: 5432 }
+  # KMS and the service that gives out credentials, when masterKeys.kind is kms.
+  kms: [{ cidr: 0.0.0.0/0, port: 443 }, { cidr: 169.254.170.23/32, port: 80 }]
+
+monitoring:
+  # Needs the Prometheus operator.
+  enabled: false

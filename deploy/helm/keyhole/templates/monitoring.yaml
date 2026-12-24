@@ -1,0 +1,35 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "keyhole.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "keyhole.selector" . | nindent 6 }}
+  podMetricsEndpoints: [{ port: health, path: /metrics }]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "keyhole.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: keyhole
+      rules:
+        - alert: KeyholeKeyStoppedItself
+          expr: increase(keyhole_events_total{what="frozen"}[10m]) > 0
+          labels: { severity: critical }
+          annotations: { summary: 'A key touched a decoy or was guessing. Treat it as stolen: docs/RUNBOOK.md#a-key-stopped-itself' }
+        - alert: KeyholeSomeoneIsTrying
+          expr: sum(rate(keyhole_events_total{what="not-accepted"}[10m])) * 600 > 100
+          for: 10m
+          labels: { severity: warning }
+          annotations: { summary: 'More than a hundred messages in ten minutes that nobody with a key signed.' }
+        - alert: KeyholeNotSealing
+          expr: time() - max(keyhole_last_checkpoint_seconds) > 600
+          for: 5m
+          labels: { severity: critical }
+          annotations: { summary: 'Ten minutes without signing the ledger: since then, a cut end would not show.' }
+{{- end }}

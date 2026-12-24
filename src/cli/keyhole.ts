@@ -31,6 +31,11 @@ const env = (name: string, fallback?: string): string => {
   if (value === undefined) throw new Wrong(`${name} is missing`);
   return value;
 };
+const port = (name: string, fallback: string): number => {
+  const value = env(name, fallback);
+  if (!/^\d{1,5}$/.test(value) || Number(value) > 65_535) throw new Wrong(`${name} has to be a port, not "${value.slice(0, 60)}"`);
+  return Number(value);
+};
 const say = (text: string): void => void process.stdout.write(`${text}\n`);
 const day = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
@@ -88,7 +93,8 @@ async function main(): Promise<number> {
     say(HELP);
     return command || values.help ? 0 : 2;
   }
-  const { writeSecret, createSecrets, FolderMasterKeys } = await import('../server/keys.ts');
+  const { writeSecret, createSecrets, masterKeysAt } = await import('../server/keys.ts');
+  const masterKeys = (): string => env('KEYHOLE_MASTER_KEYS', `folder:${env('KEYHOLE_SECRETS')}/periods`);
   switch (command) {
     case 'identity': {
       if (!first) throw new Wrong('say which file to write the private key to');
@@ -119,7 +125,7 @@ async function main(): Promise<number> {
       await migrate(env('KEYHOLE_DATABASE'));
       const store = new PostgresStore(env('KEYHOLE_DATABASE'));
       try {
-        await found(store, new FolderMasterKeys(`${folder}/periods`), policy, operators, Date.now());
+        await found(store, await masterKeysAt(masterKeys()), policy, operators, Date.now());
       } finally {
         await store.close();
       }
@@ -133,12 +139,13 @@ async function main(): Promise<number> {
       const running = await serve({
         database: env('KEYHOLE_DATABASE'),
         secrets: env('KEYHOLE_SECRETS'),
+        masterKeys: masterKeys(),
         authority: env('KEYHOLE_AUTHORITY'),
         controlAuthority: env('KEYHOLE_CONTROL_AUTHORITY'),
         host: env('KEYHOLE_HOST', '127.0.0.1'),
-        port: Number(env('KEYHOLE_PORT', '8080')),
-        controlPort: Number(env('KEYHOLE_CONTROL_PORT', '8081')),
-        healthPort: Number(env('KEYHOLE_HEALTH_PORT', '8082')),
+        port: port('KEYHOLE_PORT', '8080'),
+        controlPort: port('KEYHOLE_CONTROL_PORT', '8081'),
+        healthPort: port('KEYHOLE_HEALTH_PORT', '8082'),
         checkpointEveryMs: Number(env('KEYHOLE_CHECKPOINT_SECONDS', '60')) * 1000,
         ...(witness ? { witness } : {}),
       });

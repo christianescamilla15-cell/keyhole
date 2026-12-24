@@ -19,5 +19,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["src", "tests", "attacks", "demo"]
+  "include": ["src", "tests", "attacks", "demo", "herramientas"]
 }

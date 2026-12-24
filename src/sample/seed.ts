@@ -4,7 +4,7 @@ import { person } from './people.ts';
 import type { World } from './world.ts';
 
 /** Puts many people in at once, encrypted like any other but without a message for each one. */
-export async function seed(world: World, from: number, to: number, onDone?: (done: number) => void): Promise<void> {
+export async function seed(world: Pick<World, 'store' | 'vault'>, from: number, to: number, onDone?: (done: number) => void): Promise<void> {
   const { store, vault } = world;
   const policy: Policy = await store.tx((tx) => tx.policy());
   const period = await store.tx((tx) => tx.period());
