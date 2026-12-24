@@ -36,6 +36,6 @@
     "typescript": "7.1.2"
   },
   "optionalDependencies": {
-    "@aws-sdk/client-kms": "3.1191.0"
+    "@aws-sdk/client-kms": "3.1193.0"
   }
 }
