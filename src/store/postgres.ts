@@ -211,6 +211,8 @@ function open(client: pg.PoolClient): Tx {
         ? await all('select * from ledger.entries where ref = $1 order by chain, seq', [filter.ref])
         : await all('select * from ledger.entries order by chain, seq')
       ).map(entryOf),
+    latest: async (chain, limit) =>
+      (await all('select * from ledger.entries where chain = $1 order by seq desc limit $2', [chain, limit])).map(entryOf),
     lastCheckpoint: async () => checkpointOf(await one('select body, signature from ledger.checkpoints order by number desc limit 1')),
     addCheckpoint: (checkpoint) => run('insert into ledger.checkpoints (body, signature) values ($1, $2)', [checkpoint.body, checkpoint.signature]),
     checkpoints: async () =>

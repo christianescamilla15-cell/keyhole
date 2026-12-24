@@ -1,7 +1,7 @@
 /** What the gateway promises, asked of both stores: memory (tests/gateway.test.ts) and PostgreSQL (tests/pg). */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CONTROL } from '../src/core/control.ts';
+import { type Change, CONTROL } from '../src/core/control.ts';
 import { ASK, PUT } from '../src/core/gateway.ts';
 import { audit } from '../src/core/ledger.ts';
 import { DAY, HOUR, MONTH } from '../src/core/policy.ts';
@@ -168,6 +168,24 @@ export function contract(newStore: () => Promise<Store>): void {
     assert.equal((await world.send(omar, CONTROL, { do: 'stop', key: desk.id, forever: true })).status, 200);
     assert.equal((await world.ask(desk, 'support', memberNumber(2), ['name'], 'CASE-2')).body['error'], 'revoked');
     assert.equal((await world.both({ do: 'key.release', id: desk.id })).status, 400);
+  });
+
+  it('loosening the rules shows what it does to every key, and nothing priced with the old ones survives it', async ({ world, desk }) => {
+    const [iris, omar] = world.operators;
+    const old = await world.store.tx((tx) => tx.policy());
+    const support = old.purposes['support']!;
+    const loose = { ...old, version: 2, purposes: { ...old.purposes, support: { ...support, people: { hour: 900, day: 900, month: 900 }, sees: { ...support.sees, diagnosis: 'clear' } } } };
+    const other = await world.send(omar, CONTROL, { do: 'propose', action: { do: 'key.renew', id: desk.id, days: 90 } });
+    const { id } = (await world.send(iris, CONTROL, { do: 'propose', action: { do: 'policy', policy: loose } })).body;
+    const { waiting, recent } = (await world.send(omar, CONTROL, { do: 'look' })).body as { waiting: { id: string; changes: Change[] }[]; recent: { what: string }[] };
+    const { changes } = waiting.find((one) => one.id === id)!;
+    assert.deepEqual(changes.map((change) => [change.key, change.before[0]?.people.hour, change.after[0]?.people.hour]), [[desk.id, 20, 900]]);
+    assert.deepEqual([changes[0]?.before[0]?.clear, changes[0]?.after[0]?.clear], [['name'], ['name', 'diagnosis']]);
+    assert.equal(recent[0]?.what, 'proposed');
+    assert.equal((await world.send(omar, CONTROL, { do: 'approve', id })).status, 200);
+    assert.equal((await world.send(iris, CONTROL, { do: 'approve', id: other.body['id'] })).status, 400);
+    const again = await world.send(omar, CONTROL, { do: 'propose', action: { do: 'policy', policy: loose } });
+    assert.deepEqual(again.body, { error: 'its version must be 3' });
   });
 
   it('two approvals at the same time count once', async ({ world }) => {

@@ -63,6 +63,8 @@ export interface Tx {
   heads(): Promise<Map<string, Head>>;
   append(entry: Entry, ref: string | null): Promise<void>;
   entries(filter?: { readonly ref?: string }): Promise<Entry[]>;
+  /** The end of one chain, newest first. */
+  latest(chain: string, limit: number): Promise<Entry[]>;
   lastCheckpoint(): Promise<Checkpoint | null>;
   addCheckpoint(checkpoint: Checkpoint): Promise<void>;
   checkpoints(): Promise<Checkpoint[]>;

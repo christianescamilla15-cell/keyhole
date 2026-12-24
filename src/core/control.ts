@@ -13,6 +13,7 @@ import type { MasterKeys } from './vault.ts';
 
 export const CONTROL = '/v1/control';
 const PROPOSAL_LIFE = DAY;
+const RECENT = 30;
 const MINUTE = 60_000;
 
 export type Action =
@@ -26,6 +27,18 @@ export type Action =
   | { readonly do: 'operator.add'; readonly id: string; readonly name: string; readonly publicKey: string }
   | { readonly do: 'operator.remove'; readonly id: string }
   | { readonly do: 'period.close' };
+
+/** What a proposal would do to the price of each key it touches. */
+export interface Change {
+  readonly key: string;
+  readonly before: readonly Price[];
+  readonly after: readonly Price[];
+}
+export interface Preview {
+  readonly price: readonly Price[];
+  readonly changes: readonly Change[];
+  readonly warnings: readonly string[];
+}
 
 export class Wrong extends Error {
   override readonly name = 'Wrong';
@@ -252,6 +265,8 @@ export class Control {
         return tx.saveKey(changed(key, action, at));
       }
       case 'policy':
+        // Whatever is still waiting was priced with the old rules. Nobody gets to approve a price that is no longer true.
+        for (const proposal of await tx.proposals()) await tx.takeProposal(proposal.id);
         return tx.savePolicy(action.policy);
       case 'person.erase':
         return tx.erasePerson(((await tx.personByRef(action.ref)) as { id: string }).id);
@@ -268,20 +283,36 @@ export class Control {
     }
   }
 
-  async #preview(tx: Tx, action: Action, at: number): Promise<{ price: Price[]; warnings: string[] }> {
+  /** What it would cost, so whoever approves sees a number and not only an intention. */
+  async #preview(tx: Tx, action: Action, at: number): Promise<Preview> {
     const policy = await tx.policy();
-    const population = await tx.population();
-    let key: Credential | null = null;
+    if (action.do === 'policy') {
+      const changes: Change[] = [];
+      const warnings = new Set<string>();
+      for (const key of await tx.keys()) {
+        if (key.status !== 'active') continue; // A stopped one costs nothing; releasing it will show its price by then.
+        const [before, after] = [policy, action.policy].map((rules) => priceOf(rules, key, at)) as [Price[], Price[]];
+        if (JSON.stringify(before) === JSON.stringify(after)) continue;
+        changes.push({ key: key.id, before, after });
+        for (const warning of overlaps(action.policy, key.grants)) warnings.add(`${key.id}: ${warning}`);
+      }
+      return { price: [], changes, warnings: [...warnings] };
+    }
+    const none: Preview = { price: [], changes: [], warnings: [] };
+    if (!('id' in action) || !action.do.startsWith('key.')) return none;
+    const old = action.do === 'key.create' ? null : await tx.lockKey(action.id);
+    let key = old;
     if (action.do === 'key.create') key = newKey(action, at);
-    if (action.do === 'key.renew' || action.do === 'key.grant') key = changed((await tx.lockKey(action.id)) as Credential, action, at);
-    if (action.do === 'key.release') key = await tx.lockKey(action.id);
-    if (!key) return { price: [], warnings: [] };
-    return { price: priceOf(policy, key, at, population), warnings: overlaps(policy, key.grants) };
+    else if (action.do === 'key.renew' || action.do === 'key.grant') key = changed(old as Credential, action, at);
+    if (!key) return none; // It was fine when it was proposed; approving it will say what is missing.
+    const price = priceOf(policy, key, at);
+    // A stopped key costs nothing until it is released, which is exactly what releasing it changes.
+    const before = old?.status === 'active' ? priceOf(policy, old, at) : [];
+    return { price, changes: [{ key: key.id, before, after: price }], warnings: overlaps(policy, key.grants) };
   }
 
   async #look(tx: Tx, at: number): Promise<unknown> {
     const policy = await tx.policy();
-    const population = await tx.population();
     const keys = (await tx.keys()).map(({ id, app, role, status, why, until, lastUsed, grants, ...rest }) => ({
       id,
       app,
@@ -291,7 +322,7 @@ export class Control {
       until,
       lastUsed,
       grants,
-      price: priceOf(policy, { grants, until, role }, at, population),
+      price: priceOf(policy, { grants, until, role }, at),
       asleep: at - Math.max(lastUsed, rest.created) > policy.keys.idleDays * DAY,
     }));
     const waiting = [];
@@ -301,7 +332,8 @@ export class Control {
       waiting.push({ id: proposal.id, by: proposal.by, at: proposal.at, action, ...(await this.#preview(tx, action, at)) });
     }
     const operators = (await tx.operators()).map(({ id, name }) => ({ id, name }));
-    return { policy, population, period: await tx.period(), keys, waiting, operators };
+    const recent = (await tx.latest(ADMIN_CHAIN, RECENT)).map((entry) => JSON.parse(entry.body) as unknown);
+    return { policy, population: await tx.population(), period: await tx.period(), keys, waiting, operators, recent };
   }
 
   /** Signs every chain's end. The result is meant to leave this machine: that copy is what gives away a cut ledger. */

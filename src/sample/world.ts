@@ -63,7 +63,7 @@ export class World {
       pair,
       audit.signer,
     );
-    const named = operators.map(({ id, publicKey }) => ({ id, name: id.slice(3), publicKey }));
+    const named = operators.map(({ id, publicKey }) => ({ id, name: `${id.charAt(3).toUpperCase()}${id.slice(4)}`, publicKey }));
     await found(store, master, options.policy ?? SAMPLE_POLICY, named, world.clock);
     return world;
   }

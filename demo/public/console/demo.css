@@ -1,0 +1,9 @@
+.top a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px; }
+.top h1 a { text-decoration: none; }
+.play { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; margin-bottom: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
+.play p { max-width: 44rem; font-size: 1.125rem; text-wrap: pretty; }
+.roles { display: flex; }
+.roles button { border-radius: 0; background: none; box-shadow: inset 0 0 0 1.5px var(--wine); color: var(--wine); }
+.roles button:first-child { border-radius: 4px 0 0 4px; }
+.roles button:last-child { margin-left: -1.5px; border-radius: 0 4px 4px 0; }
+.roles button[aria-pressed='true'] { background: var(--wine); color: #fff; }

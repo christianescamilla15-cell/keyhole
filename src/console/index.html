@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Keyhole · Console</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="console.css">
+  <script type="module" src="main.ts"></script>
+</head>
+<body>
+  <header class="top">
+    <h1>Keyhole</h1>
+    <span id="me" hidden></span>
+    <button type="button" id="language" class="plain"></button>
+    <button type="button" id="leave" class="plain" hidden></button>
+  </header>
+  <main>
+    <p id="said" class="said" role="status"></p>
+    <div id="door"></div>
+    <div id="desk"></div>
+  </main>
+  <noscript>The console signs what you do in your browser, so it needs JavaScript. The command line does the same: keyhole look.</noscript>
+</body>
+</html>

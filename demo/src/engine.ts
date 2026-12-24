@@ -40,7 +40,7 @@ async function prepare(): Promise<Scene> {
       const all = await tx.policy();
       return { policy: all, key: await tx.lockKey(place.stolen.id), values: one ? (await tx.values(one.id, Object.keys(all.fields))).size : 0 };
     });
-    const price = priceOf(policy, key!, place.world.clock, SIZE)[0]!;
+    const price = priceOf(policy, key!, place.world.clock)[0]!;
     const seen = new Set([...price.clear, ...price.partly]);
     tell({
       is: 'ready',

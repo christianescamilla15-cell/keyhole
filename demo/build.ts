@@ -5,8 +5,10 @@ import { build } from 'esbuild';
 const at = (path: string): string => new URL(path, import.meta.url).pathname;
 rmSync(at('dist'), { recursive: true, force: true });
 cpSync(at('public'), at('dist'), { recursive: true });
+for (const folder of ['dist', 'dist/console']) cpSync(at('../src/console/fonts'), at(`${folder}/fonts`), { recursive: true });
+cpSync(at('../src/console/console.css'), at('dist/console/console.css'));
 await build({
-  entryPoints: { app: at('src/app.ts'), engine: at('src/engine.ts') },
+  entryPoints: { app: at('src/app.ts'), engine: at('src/engine.ts'), 'console/app': at('src/console-app.ts'), 'console/engine': at('src/console-engine.ts') },
   outdir: at('dist'),
   bundle: true,
   format: 'esm',
@@ -32,4 +34,4 @@ const config = {
   ],
 };
 writeFileSync(at('dist/vercel.json'), `${JSON.stringify(config, null, 2)}\n`);
-for (const name of ['app.js', 'engine.js']) console.log(name, `${Math.round(statSync(at(`dist/${name}`)).size / 1024)} KB`);
+for (const name of ['app.js', 'engine.js', 'console/app.js', 'console/engine.js']) console.log(name, `${Math.round(statSync(at(`dist/${name}`)).size / 1024)} KB`);

@@ -3,12 +3,15 @@ import type { Message, Reply } from '../core/channel.ts';
 import { CONTROL } from '../core/control.ts';
 import { ASK, PUT } from '../core/gateway.ts';
 import type { Metrics } from './metrics.ts';
+import { type Page, PAGE_HEADERS } from './pages.ts';
 
 export interface Doors {
   readonly authority: string;
   readonly handle: (message: Message) => Promise<Reply>;
   readonly metrics: Metrics;
   readonly log: (line: Record<string, unknown>) => void;
+  /** What can be read with a browser. Only the operators' door has any. */
+  readonly pages?: ReadonlyMap<string, Page>;
 }
 const NO: Reply = { status: 401, body: new TextEncoder().encode('{"error":"not accepted"}') };
 
@@ -28,12 +31,13 @@ function read(request: IncomingMessage, most: number): Promise<Uint8Array<ArrayB
   });
 }
 
-function send(response: ServerResponse, status: number, type: string, body: Uint8Array | string): void {
+function send(response: ServerResponse, status: number, type: string, body: Uint8Array | string, more: Readonly<Record<string, string>> = {}): void {
   response.writeHead(status, {
     'content-type': type,
     'content-length': Buffer.byteLength(body as string),
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
+    ...more,
   });
   response.end(body);
 }
@@ -47,6 +51,11 @@ export function listen(doors: Doors, paths: readonly string[], most: number): Se
       const started = performance.now();
       try {
         const path = request.url ?? '';
+        if (request.method === 'GET' && doors.pages) {
+          if (path === '/') return void response.writeHead(302, { location: '/console/' }).end();
+          const page = doors.pages.get(path === '/console/' ? '/console/index.html' : path);
+          if (page) return send(response, 200, page.type, page.body, PAGE_HEADERS);
+        }
         if (request.method !== 'POST' || !paths.includes(path)) return send(response, 404, 'application/json', '{"error":"not found"}');
         const body = await read(request, most);
         if (!body) return;

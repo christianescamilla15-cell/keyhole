@@ -42,7 +42,7 @@ test('no thief ever gets more than the price says, and a perfect one gets exactl
     const people = { hour, day, month: day + upTo(60) };
     const life = upTo(24 * 45);
     const until = START + life * HOUR;
-    const [price] = priceOf(withLimits(people), { grants: [{ purpose: 'only', until }], until, role: 'reader' }, START, 1_000_000);
+    const [price] = priceOf(withLimits(people), { grants: [{ purpose: 'only', until }], until, role: 'reader' }, START);
     const greedy = await steal(people, life, next, true);
     const random = await steal(people, life, next, false);
     assert.ok(greedy <= price!.most, `greedy: ${JSON.stringify({ people, life, greedy, most: price!.most })}`);
@@ -52,12 +52,12 @@ test('no thief ever gets more than the price says, and a perfect one gets exactl
   assert.ok(exact >= 30, `the price should be reachable, not just an upper bound: ${exact} of 60`);
 });
 
-test('nobody loses more people than there are, and a finished permission costs nothing', () => {
+test('a finished permission costs nothing, and neither does a key that only writes', () => {
   const until = START + 24 * HOUR;
   const key = { grants: [{ purpose: 'support', until }, { purpose: 'mailing', until: START }], until, role: 'reader' as const };
-  const prices = priceOf(SAMPLE_POLICY, key, START, 12);
-  assert.deepEqual(prices.map((price) => [price.purpose, price.most, price.clear, price.partly]), [['support', 12, ['name'], ['phone', 'email']]]);
-  assert.deepEqual(priceOf(SAMPLE_POLICY, { ...key, role: 'writer' }, START, 12), []);
+  const prices = priceOf(SAMPLE_POLICY, key, START);
+  assert.deepEqual(prices.map((price) => [price.purpose, price.most, price.clear, price.partly]), [['support', 60, ['name'], ['phone', 'email']]]);
+  assert.deepEqual(priceOf(SAMPLE_POLICY, { ...key, role: 'writer' }, START), []);
 });
 
 test('two views of the same field on one key are pointed out', () => {

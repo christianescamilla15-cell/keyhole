@@ -5,21 +5,33 @@
   "license": "MIT",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=24" },
-  "bin": { "keyhole": "src/cli/keyhole.ts" },
-  "exports": { ".": "./src/client/index.ts", "./core": "./src/core/index.ts" },
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "keyhole": "src/cli/keyhole.ts"
+  },
+  "exports": {
+    ".": "./src/client/index.ts",
+    "./core": "./src/core/index.ts"
+  },
   "scripts": {
     "check": "tsc --noEmit",
     "test": "node --test \"tests/*.test.ts\"",
     "test:pg": "node --test --test-concurrency=1 \"tests/pg/*.test.ts\"",
+    "test:browser": "node --test --test-concurrency=1 \"tests/browser/*.test.ts\"",
     "attack": "node attacks/run.ts",
     "demo": "node demo/build.ts"
   },
-  "dependencies": { "pg": "8.23.1" },
+  "dependencies": {
+    "pg": "8.23.1"
+  },
   "devDependencies": {
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
+    "axe-core": "4.14.1",
     "esbuild": "0.28.2",
+    "puppeteer-core": "26.3.0",
     "typescript": "7.1.2"
   }
 }

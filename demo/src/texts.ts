@@ -91,8 +91,35 @@ export const TEXTS = {
     'It isn’t magic: a patient thief gets something. Over sixty tries, the usual haul was {median} people of 1,000 before touching a decoy; the luckiest got {most}.',
   ),
   read: both('Ver el código y las pruebas', 'See the code and the tests'),
+  console: both('Abrir la consola de quien la maneja', 'Open the console of whoever runs it'),
   made: both('Hecho por Christian Hernández', 'Made by Christian Hernández'),
 } as const satisfies Record<string, Said>;
+
+export const CONSOLE = {
+  page: both('Keyhole · Consola', 'Keyhole · Console'),
+  play: both(
+    'Omar te escribe: «La mesa de ayuda se queja de los topes, ¿los subimos tantito?». Abrir algo toma dos personas, y la segunda ve cuánto costaría. ¿Se lo apruebas?',
+    'Omar writes: “The help desk keeps complaining about the limits. Shall we raise them a little?” Opening something takes two people, and the second one sees what it would cost. Will you approve it?',
+  ),
+  be: both('Ser {name}', 'Be {name}'),
+  wait: both('Preparando unas semanas de historia inventada…', 'Making up a few weeks of history…'),
+} as const satisfies Record<string, Said>;
+
+/** What the sample policy says about each field and each purpose, for whoever reads the console in Spanish. */
+export const ABOUT: Readonly<Record<string, Said>> = {
+  member: both('Número de cliente', 'Member number'),
+  name: both('Nombre completo', 'Full name'),
+  email: both('Correo', 'Email'),
+  phone: both('Teléfono', 'Phone'),
+  birthdate: both('Fecha de nacimiento', 'Date of birth'),
+  address: both('Domicilio', 'Home address'),
+  document: both('Número de documento', 'ID document number'),
+  diagnosis: both('Diagnóstico', 'Diagnosis'),
+  support: both('Ayudar a quien nos llamó', 'Helping someone who called us'),
+  mailing: both('Mandar una credencial nueva', 'Posting a new membership card'),
+  statistics: both('Contar diagnósticos por edad, sin saber de quién son', 'Counting diagnoses by age, without knowing whose they are'),
+  emergency: both('Decirle a un hospital qué tiene alguien', 'Telling a hospital what someone has'),
+};
 
 export const WAYS: readonly { readonly id: string; readonly name: Said; readonly how: Said }[] = [
   { id: 'dump', name: both('Llévatelos a todos', 'Take them all'), how: both('La lista completa, lo más rápido que se pueda.', 'The whole list, as fast as it goes.') },

@@ -152,6 +152,7 @@ export class MemoryStore implements Store {
         if (ref) push(t.byRef, ref, entry);
       },
       entries: async (filter) => (filter?.ref ? [...(t.byRef.get(filter.ref) ?? [])] : [...t.chains.values()].flat()),
+      latest: async (chain, limit) => (t.chains.get(chain) ?? []).slice(-limit).reverse(),
       lastCheckpoint: async () => checkpoints.at(-1) ?? null,
       addCheckpoint: async (checkpoint) => {
         checkpoints.push(checkpoint);

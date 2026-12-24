@@ -1,12 +1,15 @@
 import { appendFile } from 'node:fs/promises';
 import type { Server } from 'node:http';
+import { toBase64Url } from '../core/bytes.ts';
 import { Control } from '../core/control.ts';
 import { type Event, Gateway, MAX_BODY } from '../core/gateway.ts';
+import type { KeyPair } from '../core/hpke.ts';
 import { type MasterKeys, Vault } from '../core/vault.ts';
 import { migrate, PostgresStore } from '../store/postgres.ts';
 import { APP_PATHS, CONTROL_PATHS, listen, listenHealth } from './http.ts';
 import { FolderMasterKeys, loadSecrets } from './keys.ts';
 import { Metrics } from './metrics.ts';
+import { consolePages } from './pages.ts';
 
 export interface ServerSettings {
   readonly database: string;
@@ -40,7 +43,12 @@ const open = (server: Server, port: number, host: string): Promise<number> =>
   });
 const shut = (server: Server): Promise<void> =>
   new Promise((resolve) => {
-    server.close(() => resolve());
+    // A browser keeps connections open just in case. What is being answered gets a few seconds; the rest doesn't.
+    const enough = setTimeout(() => server.closeAllConnections(), 5_000);
+    server.close(() => {
+      clearTimeout(enough);
+      resolve();
+    });
     server.closeIdleConnections();
   });
 
@@ -73,7 +81,9 @@ export async function serve(settings: ServerSettings): Promise<Running> {
   });
 
   const apps = listen({ authority: settings.authority, handle: (message) => gateway.handle(message), metrics, log }, APP_PATHS, MAX_BODY);
-  const desk = listen({ authority: settings.controlAuthority, handle: (message) => control.handle(message), metrics, log }, CONTROL_PATHS, 256 * 1024);
+  const [[keyId, pair]] = [...gatewayKeys].sort(([a], [b]) => b.localeCompare(a, 'en', { numeric: true })) as [[string, KeyPair]];
+  const pages = consolePages({ id: keyId, publicKey: toBase64Url(pair.publicKey) });
+  const desk = listen({ authority: settings.controlAuthority, handle: (message) => control.handle(message), metrics, log, pages }, CONTROL_PATHS, 256 * 1024);
   let closing = false;
   const health = listenHealth(async () => !closing && (await store.tx((tx) => tx.policy())) !== null, metrics);
 

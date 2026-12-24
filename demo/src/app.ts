@@ -240,6 +240,7 @@ function speak(): void {
   }
   const other: Lang = lang === 'es' ? 'en' : 'es';
   const link = $<HTMLAnchorElement>('#language');
+  $<HTMLAnchorElement>('#to-console').href = `console/?lang=${lang}`;
   Object.assign(link, { textContent: other === 'es' ? 'Español' : 'English', href: `?lang=${other}`, hreflang: other, lang: other });
   if (!touched) $<HTMLTextAreaElement>('#script').value = SAMPLE_CODE[lang];
   label();

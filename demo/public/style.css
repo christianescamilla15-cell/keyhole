@@ -103,6 +103,7 @@ pre { margin-top: 14px; max-height: 14em; overflow: auto; font: 400 .9688rem/1.4
 .news h3 { font-size: 1.3125rem; }
 .here { padding-top: 10px; border-top: 2px solid var(--wine); font-weight: 700; }
 .under ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; margin-block: 24px 30px; }
+.second { margin-top: 10px; background: none; box-shadow: inset 0 0 0 1.5px var(--tag); color: var(--tag); }
 .foot { padding: 0 var(--side) 40px; }
 
 @supports (grid-template-rows: subgrid) {

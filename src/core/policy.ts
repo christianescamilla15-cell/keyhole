@@ -182,7 +182,7 @@ export interface Price {
   readonly clear: readonly string[];
   readonly partly: readonly string[];
   readonly days: number;
-  /** The most people this key can ever read under this purpose, however patient the thief. */
+  /** The most people this key can ever read under this purpose, however patient the thief and however many join later. */
   readonly most: number;
 }
 
@@ -190,7 +190,7 @@ export interface Price {
  * The price tag of a key: what whoever steals it can take, at most, before it ends. It is worked out from the same
  * limits the gateway enforces, and tests/price.test.ts sets a thief against it that never gets a single person more.
  */
-export function priceOf(policy: Policy, key: Pick<Credential, 'grants' | 'until' | 'role'>, now: number, population: number): Price[] {
+export function priceOf(policy: Policy, key: Pick<Credential, 'grants' | 'until' | 'role'>, now: number): Price[] {
   if (key.role !== 'reader') return [];
   const prices: Price[] = [];
   for (const grant of key.grants) {
@@ -200,7 +200,7 @@ export function priceOf(policy: Policy, key: Pick<Credential, 'grants' | 'until'
     const { hour, day, month } = purpose.people;
     // Each window can be spent whole at its very start, so a span holds one more of them than fit in it.
     const windows = (size: number): number => Math.floor((left - 1) / size) + 1;
-    const most = Math.min(windows(HOUR) * hour, windows(DAY) * day, windows(MONTH) * month, population);
+    const most = Math.min(windows(HOUR) * hour, windows(DAY) * day, windows(MONTH) * month);
     const sees = Object.entries(purpose.sees);
     prices.push({
       purpose: grant.purpose,
