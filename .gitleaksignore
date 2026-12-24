@@ -1,0 +1,7 @@
+# The test vectors printed in RFC 9180, appendix A: keys that everybody has. One by one, so that a real one next to them would show.
+tests/vectors/hpke.json:generic-api-key:12
+tests/vectors/hpke.json:generic-api-key:13
+tests/vectors/hpke.json:generic-api-key:15
+tests/vectors/hpke.json:generic-api-key:50
+tests/vectors/hpke.json:generic-api-key:51
+tests/vectors/hpke.json:generic-api-key:53

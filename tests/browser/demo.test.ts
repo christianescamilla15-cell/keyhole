@@ -95,7 +95,8 @@ test('the console: the price is seen before approving, and it takes the other on
   await page.waitForFunction(() => !document.querySelector('.waiting .approve'));
   assert.match(await waiting(), /La propusiste tú/);
   await page.click('.roles button:first-child');
-  await page.waitForSelector('.waiting .reject');
+  // Withdrawing one's own looks the same to a selector: only "approve" says that the other person is in.
+  await page.waitForSelector('.waiting .approve');
   await page.click('.waiting .reject');
   await page.waitForFunction(() => document.querySelector('.waiting')!.textContent!.includes('Nada pendiente'));
   if (process.env['KEYHOLE_SHOTS']) await page.screenshot({ path: `${process.env['KEYHOLE_SHOTS']}/demo_consola_2.png`, fullPage: true });
