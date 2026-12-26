@@ -23,7 +23,7 @@ const ALL: readonly Sabotage[] = [
   ['repeated messages count against the key', GATEWAY, "if (uses === 2) await record", 'key.calls += 1; await tx.saveKey(key); if (uses === 2) await record', 'gateway'],
   ['no limit of people', GATEWAY, '(people[i] as number) >= purpose.people[name]', 'false', 'gateway'],
   ['one more person than the limit', GATEWAY, '(people[i] as number) >= purpose.people[name]', '(people[i] as number) > purpose.people[name]', 'gateway'],
-  ['asking again about someone counts twice', GATEWAY, 'if (!counted && ', 'if (', 'gateway'],
+  ['asking again about someone counts twice', GATEWAY, 'return !counted && ', 'return ', 'gateway'],
   ['decoys don’t end the key', GATEWAY, "freeze('decoy');", '', 'gateway'],
   ['guessing costs nothing', GATEWAY, "freeze('guessing');", '', 'gateway'],
   ['an answer that isn’t written down', GATEWAY, 'await record(tx, key.id, answered, person.ref);', '', 'gateway'],
@@ -92,6 +92,8 @@ const root = new URL('..', import.meta.url).pathname;
 const [part = 1, parts = 1] = (process.argv[2] ?? '1/1').split('/').map(Number);
 const only = process.argv[3];
 const mine = ALL.filter(([what], i) => i % parts === part - 1 && (!only || what.includes(only)));
+const stale = ALL.filter(([, file, from]) => readFileSync(join(root, file), 'utf8').split(from).length !== 2);
+if (stale.length) throw new Error(`The line to sabotage isn't there exactly once: ${stale.map(([what]) => what).join(' · ')}`);
 let unnoticed = 0;
 for (const [what, file, from, to, suite] of mine) {
   const copy = mkdtempSync(join(tmpdir(), 'keyhole-sabotage-'));
@@ -100,7 +102,6 @@ for (const [what, file, from, to, suite] of mine) {
     cpSync(join(root, 'package.json'), join(copy, 'package.json'));
     symlinkSync(join(root, 'node_modules'), join(copy, 'node_modules'));
     const code = readFileSync(join(copy, file), 'utf8');
-    if (code.split(from).length !== 2) throw new Error(`"${what}": the line to sabotage isn't there exactly once`);
     writeFileSync(join(copy, file), code.replace(from, () => to));
     const { noticed, why } = await firstComplaint(copy, suite);
     if (!noticed) unnoticed += 1;
