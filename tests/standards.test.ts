@@ -17,6 +17,7 @@ for (const vector of vectors) {
     assert.equal(toHex(encapsulated), vector.enc);
     const [first] = vector.encryptions;
     assert.equal(toHex(await context.seal(fromHex(first.aad), fromHex(first.pt))), first.ct);
+    await assert.rejects(context.seal(fromHex(first.aad), fromHex(first.pt)), /already sealed/);
     const theirs = await receiver(own, encapsulated, fromHex(vector.info), aead);
     assert.equal(toHex(await theirs.open(fromHex(first.aad), fromHex(first.ct))), first.pt);
     for (const item of vector.exports) {

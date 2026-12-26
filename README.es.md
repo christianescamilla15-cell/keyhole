@@ -110,7 +110,7 @@ Las razones de cada decisión están en [docs/adr](docs/adr).
 
 ## Cómo se prueba
 
-- **40 sabotajes.** `herramientas/sabotage.ts` quita las defensas de una en una, y cada vez alguna prueba tiene que quejarse.
+- **46 sabotajes.** `herramientas/sabotage.ts` quita las defensas de una en una, y cada vez alguna prueba tiene que quejarse.
 - **El precio se revisa con un ladrón** que conoce los límites y escoge el mejor momento para cada pregunta. Nunca consigue una persona más.
 - **Se le mata a medio camino**, una y otra vez, contra PostgreSQL 16, 17 y 18 reales, y el registro sigue cuadrando.
 - **Dos copias en un clúster real de Kubernetes** comparten un solo límite, y una actualización no pierde preguntas: 40 de 40.
@@ -120,6 +120,7 @@ Las razones de cada decisión están en [docs/adr](docs/adr).
 
 - No protege de quien controle la puerta mientras corre, ni de dos operadores de acuerdo. [Todos los límites](docs/THREAT_MODEL.md).
 - Ninguna empresa de seguridad la ha revisado y no ha estado en producción. No le metas personas reales sin hacer lo primero.
+  [Lo que necesita quien la revise](docs/REVIEW.md) está listo, con los lugares donde yo miraría primero (en inglés).
 - La parte de AWS se probó contra un emulador de KMS, y su Terraform contra respuestas simuladas. Nunca en una cuenta real.
 - Las preguntas de una misma llave esperan su turno. Es lo que hace exacto el límite.
 - No sirve para analizar a todos a la vez. Eso necesita otra puerta.
@@ -127,6 +128,6 @@ Las razones de cada decisión están en [docs/adr](docs/adr).
 ## Más
 
 [A quién aguanta](docs/THREAT_MODEL.md) · [Cómo operarla](docs/RUNBOOK.md) · [Lo que pide la ley](docs/PRIVACY.md) ·
-[2026 en ataques](docs/2026.md) · [Avisar de una falla](SECURITY.md) · [Cambios](CHANGELOG.md)
+[2026 en ataques](docs/2026.md) · [Para quien la revise](docs/REVIEW.md) · [Avisar de una falla](SECURITY.md) · [Cambios](CHANGELOG.md)
 
 Las personas, la aseguradora y los números de los ejemplos son inventados. Licencia MIT.

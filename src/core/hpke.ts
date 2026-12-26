@@ -87,6 +87,7 @@ export class Context {
   readonly #nonce: Bytes;
   readonly #exporter: Bytes;
   readonly #suite: Bytes;
+  #sealed = false;
 
   private constructor(key: CryptoKey, nonce: Bytes, exporter: Bytes, suite: Bytes) {
     this.#key = key;
@@ -113,8 +114,10 @@ export class Context {
     );
   }
 
-  /** One message per context: the nonce is the base one, and there is no way to ask for a second seal with it. */
+  /** One message per context: the nonce is the base one, and a second message with it would give both away. */
   async seal(aad: Bytes, plain: Bytes): Promise<Bytes> {
+    if (this.#sealed) throw new Error('this context already sealed its message');
+    this.#sealed = true;
     return new Uint8Array(await crypto.subtle.encrypt(this.#algorithm(aad), this.#key, plain));
   }
 

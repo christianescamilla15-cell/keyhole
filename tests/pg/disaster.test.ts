@@ -5,7 +5,8 @@ import { ASK } from '../../src/core/gateway.ts';
 import { audit, type Checkpoint, type Entry } from '../../src/core/ledger.ts';
 import { MasterKeyGone, type Person } from '../../src/core/vault.ts';
 import { memberNumber, person } from '../../src/sample/people.ts';
-import { small } from '../contract.ts';
+import { migrate, PostgresStore } from '../../src/store/postgres.ts';
+import { closingTwice, small } from '../contract.ts';
 import { database, query } from './database.ts';
 
 test('the application can’t change the ledger, even with its own connection', async () => {
@@ -23,6 +24,29 @@ test('the application can’t change the ledger, even with its own connection', 
     await assert.rejects(query(`${url}?options=-c%20role%3Dkeyhole_app`, sentence), /permission denied|must be owner/, sentence);
   }
 });
+
+test('a gateway with a database user of its own can’t rewrite the ledger even by leaving its role, and says so when it could', async () => {
+  const { store, url } = await database();
+  const { world, desk } = await small(store, 3);
+  await world.ask(desk, 'support', memberNumber(1), ['name'], 'CASE-1');
+  assert.equal(await store.canRewriteLedger(), true);
+  const role = `keyhole_run_${process.pid}`;
+  await query(url, `create role ${role} login password 'only-to-test' in role keyhole_app`);
+  const own = new URL(url);
+  [own.username, own.password] = [role, 'only-to-test'];
+  const theirs = new PostgresStore(own.href);
+  try {
+    await migrate(own.href); // It isn't the owner, so this only checks that everything is there.
+    assert.equal(await theirs.canRewriteLedger(), false);
+    assert.equal(await theirs.tx((tx) => tx.population()), 3);
+    await assert.rejects(query(own.href, "set role none; update ledger.entries set body = '{}'"), /permission denied/);
+  } finally {
+    await theirs.close();
+    await query(url, `drop role ${role}`);
+  }
+});
+
+test('two closings at once lose nobody', { timeout: 30_000 }, async () => closingTwice((await database()).store));
 
 test('an old backup of the values doesn’t bring back someone erased, nor does one of the keys after closing the period', async () => {
   const { store, url } = await database();

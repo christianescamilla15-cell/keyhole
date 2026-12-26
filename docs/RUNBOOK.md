@@ -40,6 +40,18 @@ Then delete the `secrets` folder from the computer you used.
 **6. Send the log somewhere this machine can't erase.** Each signed end of the ledger goes there (`"what":"checkpoint"`).
 Without that copy, someone could cut the end of the ledger together with its signatures.
 
+### Two database users
+
+`init` and `migrate` need the owner of the tables. `serve` doesn't, and shouldn't have it: whoever owns the ledger can rewrite it.
+Give it another one, once, after `init`:
+
+```sql
+create role keyhole_run login password '…' in role keyhole_app;
+```
+
+and start it with that one in `KEYHOLE_DATABASE`. From then on, a new version that changes the tables needs `keyhole migrate` first,
+as the owner. If the log says `runs-as-owner` when it starts, this step is missing.
+
 ### Settings
 
 | Variable | Default | |
@@ -90,7 +102,7 @@ The witness file has one signature per line. From the log: `grep '"what":"checkp
 
 ## A key stopped itself
 
-It touched a decoy or tried too many numbers that don't exist. **Treat it as stolen until you know otherwise.**
+It touched a decoy, tried too many numbers that don't exist, or wrote too many values that belong to someone else. **Treat it as stolen until you know otherwise.**
 
 1. `keyhole look` says which one and why. It is already stopped: there is no rush to do anything to it.
 2. Find out what it was answered. Every line of its chain is in the ledger: who, when and which fields.

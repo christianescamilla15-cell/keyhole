@@ -33,10 +33,18 @@ const proposalOf = (row: Row): Proposal => ({
   action: row['action'] as string,
 });
 
+/** Creates or updates the tables. Whoever can't, because it only runs the gateway, just checks that they are there. */
 export async function migrate(url: string): Promise<void> {
   const client = new pg.Client({ connectionString: url });
   await client.connect();
   try {
+    const { rows } = await client.query(
+      "select has_database_privilege(current_database(), 'create') as owner, to_regclass('ledger.checkpoints') is not null as ready",
+    );
+    if (!rows[0].owner) {
+      if (rows[0].ready) return;
+      throw new Error('the database is empty, and this user can’t prepare it: run "keyhole migrate" as its owner');
+    }
     await client.query('begin');
     // Two copies starting at once: the second waits, and finds everything already there.
     await client.query("select pg_advisory_xact_lock(hashtext('keyhole:migrate'))");
@@ -65,6 +73,12 @@ export class PostgresStore implements Store {
 
   close(): Promise<void> {
     return this.#pool.end();
+  }
+
+  /** Could whoever got hold of this connection rewrite the ledger? The role doesn't stop them: they can leave it. */
+  async canRewriteLedger(): Promise<boolean> {
+    const { rows } = await this.#pool.query("select has_table_privilege(session_user, 'ledger.entries', 'update') as yes");
+    return rows[0].yes as boolean;
   }
 
   async publicKey(id: string): Promise<string | null> {
@@ -147,7 +161,7 @@ function open(client: pg.PoolClient): Tx {
       await run('delete from keyring.people where id = $1', [id]);
     },
     stalePeople: async (period, limit) =>
-      (await all('select * from keyring.people where period <> $1 limit $2 for update', [period, limit])).map((row) => personOf(row) as Person),
+      (await all('select * from keyring.people where period < $1 limit $2 for update', [period, limit])).map((row) => personOf(row) as Person),
     population: async () => Number((await one('select count(*) as people from keyring.people'))?.['people']),
     addIndex: async (field, index, person) =>
       (await one(

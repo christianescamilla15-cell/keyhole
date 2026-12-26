@@ -97,6 +97,7 @@ export const T = {
   did_proposed: both('{who} propuso: {what}', '{who} proposed: {what}'),
   did_approved: both('{who} aprobó: {what}', '{who} approved: {what}'),
   did_rejected: both('{who} descartó una propuesta', '{who} dropped a proposal'),
+  did_refused: both('A {who} no se le aceptó algo que pidió', 'Something {who} asked for wasn’t accepted'),
   did_frozen: both('{who} detuvo {key}', '{who} stopped {key}'),
   did_revoked: both('{who} revocó {key}', '{who} revoked {key}'),
   'did_who-saw': both('{who} preguntó quién vio a alguien', '{who} asked who saw someone'),

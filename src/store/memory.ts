@@ -105,7 +105,7 @@ export class MemoryStore implements Store {
         for (const [key, holder] of [...t.indexes]) if (holder === id) drop(t.indexes, key);
         for (const seen of t.seen.values()) drop(seen, one.ref);
       },
-      stalePeople: async (period, limit) => [...t.people.values()].filter((one) => one.period !== period).slice(0, limit),
+      stalePeople: async (period, limit) => [...t.people.values()].filter((one) => one.period < period).slice(0, limit),
       population: async () => t.people.size,
       addIndex: async (field, index, id) => {
         const holder = t.indexes.get(at(field, index));

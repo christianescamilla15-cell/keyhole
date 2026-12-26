@@ -1,13 +1,16 @@
 /** What the gateway promises, asked of both stores: memory (tests/gateway.test.ts) and PostgreSQL (tests/pg). */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Bytes } from '../src/core/bytes.ts';
 import { type Change, CONTROL } from '../src/core/control.ts';
 import { ASK, PUT } from '../src/core/gateway.ts';
 import { audit } from '../src/core/ledger.ts';
 import { DAY, HOUR, MONTH } from '../src/core/policy.ts';
 import type { Store } from '../src/core/store.ts';
+import { MemoryMasterKeys } from '../src/core/vault.ts';
 import { memberNumber, person } from '../src/sample/people.ts';
 import { SAMPLE_POLICY } from '../src/sample/policy.ts';
+import { seed } from '../src/sample/seed.ts';
 import { type Identity, World } from '../src/sample/world.ts';
 
 export interface Small {
@@ -24,6 +27,29 @@ export async function small(store: Store, people = 10): Promise<Small> {
 }
 const chainOf = async (world: World, chain: string): Promise<Record<string, unknown>[]> =>
   (await world.store.tx((tx) => tx.entries())).filter((entry) => entry.chain === chain).map((entry) => JSON.parse(entry.body));
+
+/** Everyone, whatever their period: it is later than any. */
+export const LATER = 1_000;
+
+/** Two erasures close together: the second closing starts while the first one is still moving people. */
+export async function closingTwice(store: Store): Promise<void> {
+  let second: Promise<number> | undefined;
+  let wraps = 0;
+  const master = new (class extends MemoryMasterKeys {
+    override wrap(period: number, key: Bytes, bound: Bytes): Promise<Bytes> {
+      if (++wraps > 2_000) throw new Error('two closings are passing people back and forth');
+      if (period === 2) second ??= world.control.closePeriod();
+      return super.wrap(period, key, bound);
+    }
+  })();
+  const world = await World.create(store, { master });
+  await seed(world, 0, 250);
+  assert.equal(await world.control.closePeriod(), 2);
+  assert.equal(await second, 3);
+  const people = await world.store.tx((tx) => tx.stalePeople(LATER, 500));
+  assert.deepEqual([people.length, new Set(people.map((one) => one.period))], [250, new Set([3])]);
+  for (const one of people) assert.equal((await world.vault.open(one)).length, 32);
+}
 
 export function contract(newStore: () => Promise<Store>): void {
   const it = (name: string, body: (it: Small) => Promise<void>, people?: number): void =>
@@ -70,6 +96,35 @@ export function contract(newStore: () => Promise<Store>): void {
     world.clock += HOUR;
     assert.equal((await world.ask(desk, 'support', memberNumber(hour), ['name'], 'CASE-1')).status, 200);
   }, 21);
+
+  it('once the limit is spent, nobody can tell who exists from who doesn’t', async ({ world, desk }) => {
+    const { hour } = SAMPLE_POLICY.purposes['support']!.people;
+    for (let n = 0; n < hour; n++) await world.ask(desk, 'support', memberNumber(n), ['name'], 'CASE-1');
+    const someone = await world.ask(desk, 'support', memberNumber(hour), ['name'], 'CASE-1');
+    const nobody = await world.ask(desk, 'support', 'M999999', ['name'], 'CASE-1');
+    assert.deepEqual([nobody.status, nobody.body], [someone.status, someone.body]);
+    // Whoever runs it does see the difference.
+    assert.deepEqual((await chainOf(world, desk.id)).slice(-2).map((facts) => facts['nobody'] ?? false), [false, true]);
+  }, 21);
+
+  it('a key that writes can’t go through a list of emails to see whose are taken', async ({ world, writer }) => {
+    const codes = [];
+    for (let n = 0; n <= SAMPLE_POLICY.keys.missesPerHour; n++) {
+      codes.push((await world.send(writer, PUT, { find: { member: 'M999999' }, set: { email: person(n % 10)['email']! } })).body['error']);
+    }
+    assert.deepEqual([codes[0], codes.at(-2), codes.at(-1)], ['taken', 'taken', 'guessing']);
+    assert.equal((await world.send(writer, PUT, { find: { member: memberNumber(1) }, set: { name: 'Other' } })).body['error'], 'frozen');
+  });
+
+  it('what an operator is refused is written down too, and that message doesn’t work again', async ({ world }) => {
+    const { message, open } = await world.prepare(world.operators[0], CONTROL, { do: 'who-saw', find: { member: 'M999999' } });
+    const first = await world.deliver(message);
+    assert.deepEqual([first.status, await open(first)], [400, { error: 'there is no such person' }]);
+    assert.equal((await world.deliver(message)).status, 401);
+    const lines = (await chainOf(world, 'control')).filter((facts) => facts['what'] === 'refused');
+    assert.deepEqual(lines.map(({ by, asked }) => [by, asked]), [['op:iris', 'who-saw']]);
+    assert.ok(!JSON.stringify(lines).includes('M999999'));
+  });
 
   it('a repeated message isn’t accepted, and the key doesn’t pay for it', async ({ world, desk }) => {
     const { message, open } = await world.prepare(desk, ASK, { purpose: 'support', find: { member: memberNumber(1) }, fields: ['name'], case: 'CASE-1' });
