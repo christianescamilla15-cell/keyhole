@@ -3,7 +3,7 @@
  * its price before saying yes. All of it goes into a ledger of its own.
  */
 import { fromBase64Url, random, toBase64Url, utf8 } from './bytes.ts';
-import { hear, type Message, type Reply } from './channel.ts';
+import { hear, type Heard, type Message, type Reply } from './channel.ts';
 import { type Parts, record } from './gateway.ts';
 import { ADMIN_CHAIN, type Checkpoint, type Entry, seal } from './ledger.ts';
 import { type Credential, DAY, MONTH, overlaps, type Policy, type Price, priceOf, problems } from './policy.ts';
@@ -13,6 +13,7 @@ import type { MasterKeys } from './vault.ts';
 
 export const CONTROL = '/v1/control';
 const PROPOSAL_LIFE = DAY;
+const VERBS = ['look', 'propose', 'approve', 'reject', 'stop', 'who-saw'] as const;
 const RECENT = 30;
 const MINUTE = 60_000;
 
@@ -111,9 +112,24 @@ export class Control {
       }
       return heard.reply(200, answer.body);
     } catch (error) {
-      if (error instanceof Wrong) return heard.reply(400, { error: error.message });
-      throw error;
+      if (!(error instanceof Wrong)) throw error;
+      return (await this.#refused(heard)) ? heard.reply(400, { error: error.message }) : no;
     }
+  }
+
+  /**
+   * Refusing undid everything, the spent nonce and the line in the ledger included. Both go back in: a message works once
+   * whatever was answered, and someone trying names to see who is a customer leaves a line for each one.
+   */
+  #refused({ signed: { keyId, nonce }, question }: Heard): Promise<boolean> {
+    const { store, now } = this.#parts;
+    return store.tx(async (tx) => {
+      await tx.lockChain(ADMIN_CHAIN);
+      if ((await tx.spend(keyId, nonce, now() + 10 * MINUTE)) > 1) return false;
+      const asked = VERBS.find((verb) => verb === question['do']) ?? 'unknown';
+      await record(tx, ADMIN_CHAIN, { at: now(), what: 'refused', by: keyId, asked });
+      return true;
+    });
   }
 
   async #serve(tx: Tx, who: Operator, ask: Raw): Promise<{ body: unknown; closing?: boolean }> {

@@ -2,7 +2,7 @@ apiVersion: v2
 name: keyhole
 description: A gateway for personal data, where every key comes with what it would cost you if stolen.
 type: application
-version: 0.1.0
-appVersion: 0.1.0
+version: 0.1.1
+appVersion: 0.1.1
 kubeVersion: '>=1.30.0-0'
 home: https://github.com/christianescamilla15-cell/keyhole

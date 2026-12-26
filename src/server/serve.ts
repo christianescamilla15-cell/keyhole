@@ -58,6 +58,7 @@ export async function serve(settings: ServerSettings): Promise<Running> {
   const { gatewayKeys, indexKey, auditSigner } = await loadSecrets(settings.secrets);
   await migrate(settings.database);
   const store = new PostgresStore(settings.database);
+  if (await store.canRewriteLedger()) log({ level: 'warn', what: 'runs-as-owner', about: 'this database user can change the ledger: see "Two database users" in docs/RUNBOOK.md' });
   const master = await masterKeysAt(settings.masterKeys ?? `folder:${settings.secrets}/periods`);
   const metrics = new Metrics();
   const running = new Set<Promise<unknown>>();

@@ -12,6 +12,7 @@ Setting it up
   keyhole identity <file>                 make a private key for an app or an operator, and print its public half
   keyhole policy [file]                   check a policy, or print a sample one to start from
   keyhole init --operator op:ana=<public key> --operator op:luis=<public key> --policy policy.json
+  keyhole migrate                         create or update the tables, as the owner of the database
   keyhole serve
 
 Running it (KEYHOLE_URL, KEYHOLE_GATEWAY_KEY, KEYHOLE_ID and KEYHOLE_IDENTITY say where and who)
@@ -131,6 +132,12 @@ async function main(): Promise<number> {
       }
       const { gatewayKey, auditKey } = await createSecrets(folder);
       say(`gateway key (every app needs it): ${gatewayKey}\naudit key (to check the ledger):   ${auditKey}`);
+      return 0;
+    }
+    case 'migrate': {
+      const { migrate } = await import('../store/postgres.ts');
+      await migrate(env('KEYHOLE_DATABASE'));
+      say('the tables are up to date');
       return 0;
     }
     case 'serve': {

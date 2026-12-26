@@ -86,7 +86,8 @@ create table if not exists ledger.checkpoints (
   signature text not null
 );
 
--- The application can add to the ledger, never change it. Not even a hole in the application rewrites history.
+-- The application can add to the ledger, never change it. That only holds if it connects as someone who doesn't own these
+-- tables: an owner can drop this role and be itself again. docs/RUNBOOK.md says how to make that second user.
 do $$
 begin
   if not exists (select from pg_roles where rolname = 'keyhole_app') then

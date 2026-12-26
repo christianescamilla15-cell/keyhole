@@ -152,7 +152,8 @@ export class Gateway {
     return path === PUT ? this.#store(turn) : this.#ask(turn);
   }
 
-  async #ask({ tx, at, key, policy, heard, refuse, freeze }: Turn): Promise<Outcome> {
+  async #ask(turn: Turn): Promise<Outcome> {
+    const { tx, at, key, policy, heard, refuse, freeze } = turn;
     const question = parseQuestion(heard.question);
     if (!question) return refuse('question');
     const decision = decide(policy, key, question, at);
@@ -161,21 +162,18 @@ export class Gateway {
     const asked: Facts = { purpose: question.purpose, ...(question.case ? { case: question.case } : {}) };
 
     const person = await tx.find(question.findBy, await this.#parts.vault.index(question.findBy, question.value));
-    if (!person) {
-      const hour = Math.floor(at / HOUR);
-      if (key.missHour !== hour) Object.assign(key, { missHour: hour, misses: 0 });
-      key.misses += 1;
-      if (key.misses <= policy.keys.missesPerHour) return refuse('not-found', '', asked);
-      freeze('guessing');
-      return refuse('guessing', '', asked);
-    }
-
     const since = WINDOWS.map(([, size]) => at - size);
-    const { last, people } = await tx.visits(key.id, question.purpose, person.ref, since);
-    for (const [i, [name]] of WINDOWS.entries()) {
+    const { last, people } = await tx.visits(key.id, question.purpose, person?.ref ?? '', since);
+    const spent = WINDOWS.find(([name], i) => {
       const counted = last !== null && last > (since[i] as number);
-      if (!counted && (people[i] as number) >= purpose.people[name]) return refuse(name, '', asked);
+      return !counted && (people[i] as number) >= purpose.people[name];
+    })?.[0];
+    if (!person) {
+      if (this.#guessed(turn)) return refuse('guessing', '', asked);
+      // With nobody left to ask for, "there is no such person" would still tell who exists. The ledger keeps the difference.
+      return spent ? refuse(spent, '', { ...asked, nobody: true }) : refuse('not-found', '', asked);
     }
+    if (spent) return refuse(spent, '', asked);
     await tx.markSeen(key.id, question.purpose, person.ref, at);
     const answered = { at, what: 'answered', policy: policy.version, nonce: heard.signed.nonce, fields: Object.fromEntries(fields), ...asked };
     await record(tx, key.id, answered, person.ref);
@@ -188,8 +186,19 @@ export class Gateway {
     return { person, values: await tx.values(person.id, fields.map(([name]) => name)), fields, app: key.app };
   }
 
+  /** One more try that led nowhere, or to someone else. Too many in an hour stop the key. */
+  #guessed({ at, key, policy, freeze }: Turn): boolean {
+    const hour = Math.floor(at / HOUR);
+    if (key.missHour !== hour) Object.assign(key, { missHour: hour, misses: 0 });
+    key.misses += 1;
+    if (key.misses <= policy.keys.missesPerHour) return false;
+    freeze('guessing');
+    return true;
+  }
+
   /** A key that writes can't read, not even what it wrote. */
-  async #store({ tx, at, key, policy, heard, refuse }: Turn): Promise<Outcome> {
+  async #store(turn: Turn): Promise<Outcome> {
+    const { tx, at, key, policy, heard, refuse } = turn;
     if (key.role !== 'writer') return refuse('role');
     const { find, set, ...rest } = heard.question as { find?: unknown; set?: unknown };
     const [by, ...more] = pairs(find) ?? [];
@@ -207,7 +216,8 @@ export class Gateway {
       if (!field(name)?.find) continue;
       const index = await vault.index(name, value);
       const holder = await tx.find(name, index);
-      if (holder && holder.id !== found?.id) return refuse('taken', name);
+      // "That email is someone else's" is an answer about a person. Going through a list of them is guessing too.
+      if (holder && holder.id !== found?.id) return this.#guessed(turn) ? refuse('guessing') : refuse('taken', name);
       indexes.set(name, index);
     }
     const { person, key: secret } = found ? { person: found, key: await vault.open(found) } : await vault.newPerson(await tx.period());

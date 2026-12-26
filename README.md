@@ -109,7 +109,7 @@ The reasons behind each decision are in [docs/adr](docs/adr).
 
 ## How it is tested
 
-- **40 sabotages.** `herramientas/sabotage.ts` removes the defences one at a time, and some test has to complain each time.
+- **46 sabotages.** `herramientas/sabotage.ts` removes the defences one at a time, and some test has to complain each time.
 - **The price is checked with a thief** who knows the limits and picks the best moment for each question. It never gets one person more.
 - **It is killed halfway**, over and over, against a real PostgreSQL 16, 17 and 18, and the ledger still adds up.
 - **Two copies in a real Kubernetes cluster** share one limit, and an update doesn't lose a question: 40 of 40 answered.
@@ -119,6 +119,7 @@ The reasons behind each decision are in [docs/adr](docs/adr).
 
 - It doesn't protect from whoever controls the gateway while it runs, nor from two operators who agree. [All the limits](docs/THREAT_MODEL.md).
 - No security firm has reviewed it, and it hasn't been in production. Don't put real people in it without doing the first.
+  [Everything a reviewer needs](docs/REVIEW.md) is ready, with the places where I would look first.
 - The AWS part has been tested against a KMS emulator, and its Terraform against simulated answers. Never in a real account.
 - Questions made with the same key wait their turn. It is what makes the limit exact.
 - It isn't for analysis over everybody at once. That needs a different door.
@@ -126,6 +127,6 @@ The reasons behind each decision are in [docs/adr](docs/adr).
 ## More
 
 [Who it stands up to](docs/THREAT_MODEL.md) · [Running it](docs/RUNBOOK.md) · [What the law asks](docs/PRIVACY.md) ·
-[2026 in attacks](docs/2026.md) · [Reporting a hole](SECURITY.md) · [Changes](CHANGELOG.md)
+[2026 in attacks](docs/2026.md) · [For whoever reviews it](docs/REVIEW.md) · [Reporting a hole](SECURITY.md) · [Changes](CHANGELOG.md)
 
 The people, the insurer and the numbers in the examples are made up. MIT licence.

@@ -16,8 +16,8 @@ masterKeys:
   name: keyhole
   folder: { size: 1Gi, storageClass: '' }
 
-# A Secret with `url`: the connection to PostgreSQL. `migrate` needs to own the schemas; what runs day to day drops to
-# the role keyhole_app, which can add to the ledger but not change it.
+# A Secret with `url`: the connection to PostgreSQL, with a user that doesn't own the tables (docs/RUNBOOK.md, "Two database
+# users"). That way what runs day to day can add to the ledger but not change it.
 databaseSecret: keyhole-database
 # A Secret with what `keyhole init` left: index.key, audit.key, and for each gateway key its .key and .pub.
 secretsSecret: keyhole-secrets

@@ -44,7 +44,7 @@ export interface Tx {
   addPerson(person: Person): Promise<void>;
   updatePerson(person: Person): Promise<void>;
   erasePerson(id: string): Promise<void>;
-  /** Some people whose key isn't wrapped with this period yet, held until the end. */
+  /** Some people whose key is still wrapped with an earlier period, held until the end. Never those already ahead. */
   stalePeople(period: number, limit: number): Promise<Person[]>;
   population(): Promise<number>;
   /** False when that value already leads to someone else. */

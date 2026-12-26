@@ -1,6 +1,6 @@
 {
   "name": "keyhole",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A gateway for personal data: apps ask one question at a time, and every key comes with what it would cost you if stolen.",
   "license": "MIT",
   "type": "module",

@@ -6,6 +6,7 @@ import { memberNumber } from '../src/sample/people.ts';
 import { World } from '../src/sample/world.ts';
 import { seed } from '../src/sample/seed.ts';
 import { MemoryStore } from '../src/store/memory.ts';
+import { closingTwice, LATER } from './contract.ts';
 
 const vaultWithTwo = async () => {
   const master = new MemoryMasterKeys();
@@ -17,11 +18,11 @@ const vaultWithTwo = async () => {
 test('closing a period destroys the key that could still open an old copy', async () => {
   const world = await World.create(new MemoryStore());
   await seed(world, 0, 120);
-  const [before] = await world.store.tx((tx) => tx.stalePeople(-1, 1));
+  const [before] = await world.store.tx((tx) => tx.stalePeople(LATER, 1));
   assert.equal((await world.vault.open(before!)).length, 32);
   await world.both({ do: 'period.close' });
   await assert.rejects(world.vault.open(before!), MasterKeyGone);
-  const people = await world.store.tx((tx) => tx.stalePeople(-1, 500));
+  const people = await world.store.tx((tx) => tx.stalePeople(LATER, 500));
   assert.equal(people.length, 120);
   for (const one of people) assert.equal((await world.vault.open(one)).length, 32);
 });
@@ -42,6 +43,8 @@ test('a closing cut halfway is finished later, and running it again changes noth
   const lines = (await world.store.tx((tx) => tx.entries())).filter((entry) => entry.body.includes('period-closed'));
   assert.equal(lines.length, 1);
 });
+
+test('a second closing that starts before the first one ends loses nobody', { timeout: 20_000 }, () => closingTwice(new MemoryStore()));
 
 test('a value only opens in its place', async () => {
   const { vault, ana, eva } = await vaultWithTwo();
